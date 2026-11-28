@@ -55,7 +55,7 @@ function Debug.Sync()
 
 	debugOn = on
 	if (on) then
-		local killEventName = ns.SessionDB.killEvent or "nothing"
+		local killEventName = ns.KILL_SOURCE or "nothing"
 		local version, build, _, interfaceVersion = GetBuildInfo()
 		SaveDebugLine("debug on: " .. ns.PlayerFullName() .. ", BullyTGD " .. ns.ADDON_VERSION .. ", " .. DataVersionText() .. ", client " .. version .. "." .. build .. " (" .. interfaceVersion .. "), kills through " .. killEventName)
 		Display.Print("Debug on, listening for kills through " .. killEventName .. ". It stays on until you run /tgd debug again. Player kills are saved too, mob kills only show here. /tgd debug clear deletes the saved lines")
@@ -70,7 +70,6 @@ function Debug.Sync()
 end
 
 local function WriteDebug(save, label, ...)
-	Debug.Sync()
 	if (not debugOn) then
 		return
 	end
@@ -101,3 +100,9 @@ end
 function Debug.GetLineCount()
 	return #BullyTGDDB.debugLog
 end
+
+ns.RegisterCallback(function(what)
+	if (what == "options") then
+		Debug.Sync()
+	end
+end)

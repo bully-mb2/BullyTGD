@@ -1,5 +1,5 @@
 local _, ns = ...
-local Data, Debug, Options, Ranks = ns.Data, ns.Debug, ns.Options, ns.Ranks
+local Data, Options, Ranks = ns.Data, ns.Options, ns.Ranks
 
 local DATABASE_VERSION = 3
 local MIGRATION_LOG_MAX_ENTRIES = 20
@@ -13,6 +13,12 @@ local function MarkAccountWritten()
 end
 
 Data.MarkAccountWritten = MarkAccountWritten
+
+ns.RegisterCallback(function(what)
+	if (what == "options") then
+		MarkAccountWritten()
+	end
+end)
 
 local function MarkCharacterWritten()
 	BullyTGDCharDB.lastWrite = time()
@@ -342,7 +348,6 @@ function Data.ClaimOldKills()
 	BullyTGDDB.unclaimed = nil
 	local entry = kills .. " old kills, " .. moved .. " log lines moved to " .. ns.PlayerFullName()
 	SaveMigrationEntry(entry)
-	Debug.Print("data", entry)
 	ns.Notify("kills")
 	return kills
 end
@@ -379,8 +384,6 @@ function Data.GetDataStats()
 		logLines = #characterDB.log,
 		cachedPlayers = CountEntries(db.cache),
 		scoreboardEntries = CountEntries(CurrentGuildScoreboard()),
-		debugLines = #db.debugLog,
-		debugLinesMax = Debug.DEBUG_LOG_MAX_LINES,
 		unclaimed = unclaimed ~= nil and {
 			kills = tonumber(unclaimed.kills) or 0,
 			logLines = type(unclaimed.log) == "table" and #unclaimed.log or 0

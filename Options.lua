@@ -1,5 +1,5 @@
 local _, ns = ...
-local Data, Debug, Options = ns.Data, ns.Debug, ns.Options
+local Options = ns.Options
 
 local OPTIONS = {
 	{
@@ -58,15 +58,14 @@ Options.OPTIONS = OPTIONS
 Options.OPTIONS_BY_KEY = OPTIONS_BY_KEY
 
 local optionSettings = {}
+local settingsCategory = nil
+
+local function OnChanged()
+	ns.Notify("options")
+end
 
 function Options.Get(key)
 	return BullyTGDDB.options[key]
-end
-
-function Options.OnChanged()
-	Data.MarkAccountWritten()
-	Debug.Sync()
-	ns.Notify("options")
 end
 
 function Options.Set(key, value)
@@ -77,9 +76,65 @@ function Options.Set(key, value)
 	end
 
 	BullyTGDDB.options[key] = value
-	Options.OnChanged()
+	OnChanged()
 end
 
-function Options.BindSetting(key, setting)
-	optionSettings[key] = setting
+local function RegisterBullyCategory(name)
+	if (Settings.RegisterVerticalLayoutSubcategory == nil) then
+		return Settings.RegisterVerticalLayoutCategory(name)
+	end
+
+	local parent = BullySettingsCategory
+	if (parent == nil) then
+		parent = Settings.RegisterVerticalLayoutCategory("Bully")
+		Settings.RegisterAddOnCategory(parent)
+		BullySettingsCategory = parent
+	end
+
+	local category, layout = Settings.RegisterVerticalLayoutSubcategory(parent, name)
+	if (CreateSettingsButtonInitializer ~= nil and Settings.RegisterInitializer ~= nil) then
+		local notes = C_AddOns and C_AddOns.GetAddOnMetadata(name, "Notes")
+		Settings.RegisterInitializer(parent, CreateSettingsButtonInitializer(name, "Open", function()
+			Settings.OpenToCategory(category:GetID())
+		end, notes, false))
+	end
+
+	return category, layout
+end
+
+function Options.RegisterSettingsPanel()
+	if (Settings == nil or Settings.RegisterVerticalLayoutCategory == nil or Settings.RegisterAddOnSetting == nil) then
+		return
+	end
+
+	local category = RegisterBullyCategory("BullyTGD")
+	local initializers = {}
+	for _, option in ipairs(Options.OPTIONS) do
+		local setting = Settings.RegisterAddOnSetting(category, "BullyTGD_" .. option.key, option.key, BullyTGDDB.options, type(option.default), option.label, option.default)
+		if (setting.SetValueChangedCallback ~= nil) then
+			setting:SetValueChangedCallback(OnChanged)
+			optionSettings[option.key] = setting
+		end
+
+		local initializer = Settings.CreateCheckbox(category, setting, option.tooltip)
+		initializers[option.key] = initializer
+		local parentInitializer = option.parent and initializers[option.parent]
+		if (initializer ~= nil and parentInitializer ~= nil and initializer.SetParentInitializer ~= nil) then
+			initializer:SetParentInitializer(parentInitializer, function()
+				return Options.Get(option.parent) and true or false
+			end)
+		end
+	end
+
+	Settings.RegisterAddOnCategory(category)
+	settingsCategory = category
+end
+
+function Options.OpenSettings()
+	if (settingsCategory == nil) then
+		return false
+	end
+
+	Settings.OpenToCategory(settingsCategory:GetID())
+	return true
 end

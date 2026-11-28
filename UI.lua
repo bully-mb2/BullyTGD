@@ -467,7 +467,7 @@ local function BuildData(panel)
 		{"Kill log", function(stats) return Plural(stats.logLines, "line") .. ", " .. Plural(stats.kills, "kill") .. " counted" end},
 		{"Player cache", function(stats) return Plural(stats.cachedPlayers, "player") end},
 		{"Guild scoreboard", function(stats) return Plural(stats.scoreboardEntries, "guildmate") end},
-		{"Debug lines", function(stats) return stats.debugLines .. " of " .. stats.debugLinesMax end},
+		{"Debug lines", function() return Debug.GetLineCount() .. " of " .. Debug.DEBUG_LOG_MAX_LINES end},
 		{"Old kills waiting", function(stats)
 			if (stats.unclaimed == nil) then
 				return "none"
@@ -765,6 +765,12 @@ function UI.ToggleWindow()
 	window:SetShown(not window:IsShown())
 end
 
+function UI.OpenSettings()
+	if (not Options.OpenSettings()) then
+		Display.Print("The settings panel isn't available, use /tgd opt instead")
+	end
+end
+
 local MINIMAP_SHAPES = {
 	["ROUND"] = {true, true, true, true},
 	["SQUARE"] = {false, false, false, false},
@@ -884,68 +890,6 @@ local function UpdateMinimapButton()
 			PositionMinimapButton()
 		end
 	end
-end
-
-local settingsCategory = nil
-
-local function RegisterBullyCategory(name)
-	if (Settings.RegisterVerticalLayoutSubcategory == nil) then
-		return Settings.RegisterVerticalLayoutCategory(name)
-	end
-
-	local parent = BullySettingsCategory
-	if (parent == nil) then
-		parent = Settings.RegisterVerticalLayoutCategory("Bully")
-		Settings.RegisterAddOnCategory(parent)
-		BullySettingsCategory = parent
-	end
-
-	local category, layout = Settings.RegisterVerticalLayoutSubcategory(parent, name)
-	if (CreateSettingsButtonInitializer ~= nil and Settings.RegisterInitializer ~= nil) then
-		local notes = C_AddOns and C_AddOns.GetAddOnMetadata(name, "Notes")
-		Settings.RegisterInitializer(parent, CreateSettingsButtonInitializer(name, "Open", function()
-			Settings.OpenToCategory(category:GetID())
-		end, notes, false))
-	end
-
-	return category, layout
-end
-
-function UI.RegisterSettingsPanel()
-	if (Settings == nil or Settings.RegisterVerticalLayoutCategory == nil or Settings.RegisterAddOnSetting == nil) then
-		return
-	end
-
-	local category = RegisterBullyCategory("BullyTGD")
-	local initializers = {}
-	for _, option in ipairs(Options.OPTIONS) do
-		local setting = Settings.RegisterAddOnSetting(category, "BullyTGD_" .. option.key, option.key, BullyTGDDB.options, type(option.default), option.label, option.default)
-		if (setting.SetValueChangedCallback ~= nil) then
-			setting:SetValueChangedCallback(Options.OnChanged)
-			Options.BindSetting(option.key, setting)
-		end
-
-		local initializer = Settings.CreateCheckbox(category, setting, option.tooltip)
-		initializers[option.key] = initializer
-		local parentInitializer = option.parent and initializers[option.parent]
-		if (initializer ~= nil and parentInitializer ~= nil and initializer.SetParentInitializer ~= nil) then
-			initializer:SetParentInitializer(parentInitializer, function()
-				return Options.Get(option.parent) and true or false
-			end)
-		end
-	end
-
-	Settings.RegisterAddOnCategory(category)
-	settingsCategory = category
-end
-
-function UI.OpenSettings()
-	if (settingsCategory == nil) then
-		Display.Print("The settings panel isn't available, use /tgd opt instead")
-		return
-	end
-
-	Settings.OpenToCategory(settingsCategory:GetID())
 end
 
 function BullyTGD_OnAddonCompartmentClick(_, mouseButton)
