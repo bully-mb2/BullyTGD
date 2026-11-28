@@ -2,7 +2,8 @@
 
 1. Syntax: every .lua file under the addon (tests and tools included) parses with real Lua 5.1.
 2. Load: the TOC's files run in order against the mock WoW API in wowmock.lua, with no saved
-   variables. Reports load-time errors and global writes outside the allow-list.
+   variables and the TOC's ## fields behind C_AddOns.GetAddOnMetadata. Reports load-time errors
+   and global writes outside the allow-list.
 3. Tests: every tests/test_*.lua runs. A test file registers cases with Test(name, fn). Each case
    gets a fresh Lua runtime, runs tests/support.lua, then the file, then only its own function, so
    nothing leaks from one case to the next. A case fails by raising an error.
@@ -12,6 +13,7 @@ Usage: python -P luacheck51.py <addon dir> [toc name] [--test file.lua ...]
 import re
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 from lupa import lua51
 
@@ -31,18 +33,29 @@ def read(path):
     return path.read_text(encoding="utf-8-sig")
 
 
-def toc_files(addon, toc_name):
-    toc = addon / toc_name
-    if not toc.exists():
+class Toc(NamedTuple):
+    files: list
+    metadata: dict
+
+
+def read_toc(addon, toc_name):
+    path = addon / toc_name
+    if not path.exists():
         return None
-    lines = (line.strip() for line in read(toc).splitlines())
-    return [line.replace("\\", "/") for line in lines if line and not line.startswith("#")]
+    files, metadata = [], {}
+    for line in (line.strip() for line in read(path).splitlines()):
+        if line.startswith("##"):
+            key, _, value = line[2:].partition(":")
+            metadata[key.strip()] = value.strip()
+        elif line and not line.startswith("#"):
+            files.append(line.replace("\\", "/"))
+    return Toc(files, metadata)
 
 
 class World:
     """One Lua runtime with the mock WoW API, the TOC's sources and the tests' support file."""
 
-    def __init__(self, addon, order):
+    def __init__(self, addon, toc):
         self.lua = lua51.LuaRuntime(unpack_returned_tuples=True)
         self.compile = self.lua.eval(COMPILE)
         self.run = self.lua.eval(RUN)
@@ -51,8 +64,10 @@ class World:
         allowed = self.lua.table_from({k: True for k in ALLOWED_GLOBALS})
         mock, err = self.compile(read(MOCK), "@wowmock.lua")
         self.G = mock(allowed, self.writes, self.lua.table())
+        metadata = self.lua.table_from(toc.metadata)
+        self.lua.eval("function(G, name, fields) G.__world.metadata[name] = fields end")(self.G, ADDON, metadata)
         self.sources = []
-        for rel in order:
+        for rel in toc.files:
             path = addon / rel
             if path.suffix.lower() == ".lua" and path.exists():
                 self.sources.append((rel, read(path)))
@@ -91,9 +106,9 @@ def check_syntax(addon):
     return problems
 
 
-def check_load(addon, order):
+def check_load(addon, toc):
     problems = 0
-    world = World(addon, order)
+    world = World(addon, toc)
     for rel, src in world.sources:
         ok, res = world.load_file(addon / rel, rel)
         if not ok:
@@ -102,12 +117,12 @@ def check_load(addon, order):
     for i in range(1, len(world.writes) + 1):
         problems += 1
         print("GLOBAL WRITE", world.writes[i])
-    print(f"load: {len(order)} TOC entries run")
+    print(f"load: {len(toc.files)} TOC entries run")
     return problems
 
 
-def case_names(addon, order, support, test):
-    world = World(addon, order)
+def case_names(addon, toc, support, test):
+    world = World(addon, toc)
     for path, name in ((support, "support.lua"), (test, test.name)):
         ok, res = world.load_file(path, name)
         if not ok:
@@ -116,8 +131,8 @@ def case_names(addon, order, support, test):
     return [names[i] for i in range(1, len(names) + 1)], None
 
 
-def run_case(addon, order, support, test, case):
-    world = World(addon, order)
+def run_case(addon, toc, support, test, case):
+    world = World(addon, toc)
     for path, name in ((support, "support.lua"), (test, test.name)):
         ok, res = world.load_file(path, name)
         if not ok:
@@ -126,18 +141,18 @@ def run_case(addon, order, support, test, case):
     return ok, "" if ok else failure_text(res)
 
 
-def run_tests(addon, order, tests):
+def run_tests(addon, toc, tests):
     support = addon / "tests" / "support.lua"
     problems = ran = 0
     for test in tests:
-        names, err = case_names(addon, order, support, test)
+        names, err = case_names(addon, toc, support, test)
         if names is None or not names:
             problems += 1
             print("FAIL", test.name, err or "registered no tests")
             continue
         for case in names:
             ran += 1
-            ok, res = run_case(addon, order, support, test, case)
+            ok, res = run_case(addon, toc, support, test, case)
             if ok:
                 print("PASS", test.name + ":", case)
             else:
@@ -173,18 +188,18 @@ def main():
     toc_name = args[1] if len(args) > 1 else addon.name + ".toc"
 
     problems = check_syntax(addon)
-    order = toc_files(addon, toc_name)
-    if order is None:
+    toc = read_toc(addon, toc_name)
+    if toc is None:
         print("no TOC", addon / toc_name)
         return 1
-    for rel in order:
+    for rel in toc.files:
         if not (addon / rel).exists():
             problems += 1
             print("TOC MISSING FILE", rel)
-    problems += check_load(addon, order)
+    problems += check_load(addon, toc)
     tests, missing = find_tests(addon, wanted)
     problems += missing
-    problems += run_tests(addon, order, tests)
+    problems += run_tests(addon, toc, tests)
     print("OK" if problems == 0 else f"{problems} problem(s)")
     return 1 if problems else 0
 

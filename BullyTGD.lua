@@ -14,7 +14,7 @@ local Options, Data, Display, Debug = ns.Options, ns.Data, ns.Display, ns.Debug
 
 -- Constants
 local ADDON_PREFIX = "[TGD]"
-local ADDON_VERSION = "2.6.0"
+local ADDON_VERSION = C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version")
 local UNKNOWN_NAME = "Unknown"
 
 ns.ADDON_PREFIX = ADDON_PREFIX

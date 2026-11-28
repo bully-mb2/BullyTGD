@@ -24,6 +24,7 @@ local world = {
 	prefixes = {},
 	secrets = {},
 	invalidEvents = {},
+	metadata = {},
 	absent = {},
 	owned = allowed,
 	classColors = CLASS_COLORS
@@ -207,6 +208,13 @@ real.CreateFrame = function(kind, name)
 	table.insert(world.frames, frame)
 	return frame
 end
+
+real.C_AddOns = {
+	GetAddOnMetadata = function(addon, field)
+		local fields = world.metadata[addon]
+		return fields and fields[field]
+	end
+}
 
 real.C_EventUtils = {
 	IsEventValid = function(event)

@@ -2,11 +2,6 @@ name: Release
 
 on:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Tag for the release, the TOC version with or without a leading v (v2.7.0)
-        required: true
-        type: string
 
 permissions:
   contents: write
@@ -15,9 +10,6 @@ concurrency:
   group: release
   cancel-in-progress: false
 
-env:
-  TAG: ${{ inputs.tag }}
-
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -25,34 +17,28 @@ jobs:
       - name: Check out the selected branch
         uses: actions/checkout@v7
 
-      - name: Confirm the tag is free
+      - name: Read the version from the TOC
         run: |
-          if ! git check-ref-format "refs/tags/$TAG"; then
-            echo "::error::'$TAG' is not a valid tag name"
-            exit 1
-          fi
-
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
-            echo "::error::Tag $TAG already exists"
-            exit 1
-          fi
-
-      - name: Confirm the tag matches the addon version
-        run: |
-          version="${TAG#v}"
-          toc_version="$(sed -n 's/^## Version: *//p' BullyTGD.toc)"
-          lua_version="$(sed -n 's/^local ADDON_VERSION = "\(.*\)"$/\1/p' BullyTGD.lua)"
-          if [ "$toc_version" != "$version" ]; then
-            echo "::error file=BullyTGD.toc::## Version is '$toc_version', but the tag is for $version"
-            exit 1
-          fi
-
-          if [ "$lua_version" != "$version" ]; then
-            echo "::error file=BullyTGD.lua::ADDON_VERSION is '$lua_version', but the tag is for $version"
+          version="$(sed -n 's/^## Version: *//p' BullyTGD.toc)"
+          if [ -z "$version" ]; then
+            echo "::error file=BullyTGD.toc::BullyTGD.toc has no ## Version line"
             exit 1
           fi
 
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TAG=v$version" >> "$GITHUB_ENV"
+
+      - name: Confirm the tag is free
+        run: |
+          if ! git check-ref-format "refs/tags/$TAG"; then
+            echo "::error file=BullyTGD.toc::'$TAG' is not a valid tag name, check ## Version"
+            exit 1
+          fi
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
+            echo "::error file=BullyTGD.toc::Tag $TAG already exists, bump ## Version before releasing"
+            exit 1
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v7
