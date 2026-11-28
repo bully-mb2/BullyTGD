@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag for the release, the TOC version with or without a leading v (v2.7.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the selected branch
+        uses: actions/checkout@v7
+
+      - name: Confirm the tag is free
+        run: |
+          if ! git check-ref-format "refs/tags/$TAG"; then
+            echo "::error::'$TAG' is not a valid tag name"
+            exit 1
+          fi
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
+            echo "::error::Tag $TAG already exists"
+            exit 1
+          fi
+
+      - name: Confirm the tag matches the addon version
+        run: |
+          version="${TAG#v}"
+          toc_version="$(sed -n 's/^## Version: *//p' BullyTGD.toc)"
+          lua_version="$(sed -n 's/^local ADDON_VERSION = "\(.*\)"$/\1/p' BullyTGD.lua)"
+          if [ "$toc_version" != "$version" ]; then
+            echo "::error file=BullyTGD.toc::## Version is '$toc_version', but the tag is for $version"
+            exit 1
+          fi
+
+          if [ "$lua_version" != "$version" ]; then
+            echo "::error file=BullyTGD.lua::ADDON_VERSION is '$lua_version', but the tag is for $version"
+            exit 1
+          fi
+
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install lupa
+        run: python -m pip install lupa==2.8
+
+      - name: Run checks
+        run: python -P tools/luacheck51.py . BullyTGD.toc
+
+      - name: Create the tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "BullyTGD $VERSION"
+          git push origin "refs/tags/$TAG"
+
+      - name: Zip the release
+        run: |
+          mkdir dist
+          git archive --format=zip --prefix=BullyTGD/ --output="dist/BullyTGD-$VERSION.zip" "$TAG"
+          python -P tools/check_release_zip.py "dist/BullyTGD-$VERSION.zip" BullyTGD.toc
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" "dist/BullyTGD-$VERSION.zip" --title "BullyTGD $VERSION" --generate-notes --verify-tag
