@@ -1,5 +1,5 @@
 local _, ns = ...
-local Data, Display = ns.Data, ns.Display
+local Options, Data, Display = ns.Options, ns.Data, ns.Display
 local Debug = ns.Debug
 
 local DEBUG_LOG_MAX_LINES = 300
@@ -48,7 +48,7 @@ local function DataVersionText()
 end
 
 function Debug.Sync()
-	local on = Data.GetOption("debug") and true or false
+	local on = Options.Get("debug") and true or false
 	if (on == debugOn) then
 		return
 	end

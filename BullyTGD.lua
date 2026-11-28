@@ -1,5 +1,6 @@
 local ADDON_NAME, ns = ...
 
+ns.Options = {}
 ns.Data = {}
 ns.Guild = {}
 ns.Display = {}

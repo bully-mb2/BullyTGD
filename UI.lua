@@ -1,5 +1,5 @@
 local _, ns = ...
-local Data, Guild, Display, Debug, UI = ns.Data, ns.Guild, ns.Display, ns.Debug, ns.UI
+local Options, Data, Guild, Display, Debug, UI = ns.Options, ns.Data, ns.Guild, ns.Display, ns.Debug, ns.UI
 
 local WINDOW_NAME = "BullyTGDFrame"
 local WINDOW_WIDTH = 640
@@ -373,7 +373,7 @@ local function BuildOptions(panel)
 	heading:SetText("Options")
 
 	local labels = {}
-	for _, option in ipairs(Data.OPTIONS) do
+	for _, option in ipairs(Options.OPTIONS) do
 		labels[option.key] = option.label
 	end
 
@@ -382,7 +382,7 @@ local function BuildOptions(panel)
 		local x = option.parent and 36 or 12
 		local check = CreateCheck(panel, WINDOW_NAME .. "Option" .. index, option.label, x, y)
 		check:SetScript("OnClick", function(self)
-			Data.SetOption(option.key, self:GetChecked() and true or false)
+			Options.Set(option.key, self:GetChecked() and true or false)
 		end)
 		check:SetMotionScriptsWhileDisabled(true)
 		check:SetScript("OnEnter", function(self)
@@ -399,7 +399,7 @@ local function BuildOptions(panel)
 
 	local troubleshootingOptions = {}
 	local y = -36
-	for i, option in ipairs(Data.OPTIONS) do
+	for i, option in ipairs(Options.OPTIONS) do
 		if (option.troubleshooting) then
 			table.insert(troubleshootingOptions, i)
 		else
@@ -423,7 +423,7 @@ local function BuildOptions(panel)
 	y = y - 24
 
 	for _, index in ipairs(troubleshootingOptions) do
-		AddOptionCheck(Data.OPTIONS[index], index, y)
+		AddOptionCheck(Options.OPTIONS[index], index, y)
 		y = y - 34
 	end
 
@@ -439,9 +439,9 @@ local function BuildOptions(panel)
 
 	return function()
 		for key, entry in pairs(checks) do
-			entry.check:SetChecked(Data.GetOption(key) and true or false)
+			entry.check:SetChecked(Options.Get(key) and true or false)
 			if (entry.parent ~= nil) then
-				local usable = Data.GetOption(entry.parent) and true or false
+				local usable = Options.Get(entry.parent) and true or false
 				entry.check:SetEnabled(usable)
 				entry.check.label:SetFontObject(usable and "GameFontHighlight" or "GameFontDisable")
 			end
@@ -598,7 +598,7 @@ local function RefreshWindow()
 		return
 	end
 
-	local debugOn = Data.GetOption("debug") and true or false
+	local debugOn = Options.Get("debug") and true or false
 	for i, tab in ipairs(tabs) do
 		if (TABS[i].debugOnly) then
 			tab.button:SetShown(debugOn)
@@ -901,7 +901,7 @@ local function CreateMinimapButton()
 end
 
 local function UpdateMinimapButton()
-	local wanted = Data.GetOption("minimap") and true or false
+	local wanted = Options.Get("minimap") and true or false
 	if (wanted and minimapButton == nil) then
 		CreateMinimapButton()
 		C_Timer.After(1, PositionMinimapButton)
@@ -947,10 +947,10 @@ function UI.RegisterSettingsPanel()
 
 	local category = RegisterBullyCategory("BullyTGD")
 	local initializers = {}
-	for _, option in ipairs(Data.OPTIONS) do
+	for _, option in ipairs(Options.OPTIONS) do
 		local setting = Settings.RegisterAddOnSetting(category, "BullyTGD_" .. option.key, option.key, BullyTGDDB.options, type(option.default), option.label, option.default)
 		if (setting.SetValueChangedCallback ~= nil) then
-			setting:SetValueChangedCallback(Data.OnOptionsChanged)
+			setting:SetValueChangedCallback(Options.OnChanged)
 		end
 
 		local initializer = Settings.CreateCheckbox(category, setting, option.tooltip)
@@ -958,11 +958,11 @@ function UI.RegisterSettingsPanel()
 		local parentInitializer = option.parent and initializers[option.parent]
 		if (initializer ~= nil and parentInitializer ~= nil and initializer.SetParentInitializer ~= nil) then
 			initializer:SetParentInitializer(parentInitializer, function()
-				return Data.GetOption(option.parent) and true or false
+				return Options.Get(option.parent) and true or false
 			end)
 		end
 
-		Data.BindOptionSetting(option.key, setting)
+		Options.BindSetting(option.key, setting)
 	end
 
 	Settings.RegisterAddOnCategory(category)

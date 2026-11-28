@@ -1,5 +1,5 @@
 local _, ns = ...
-local Data, Guild, Debug, UI = ns.Data, ns.Guild, ns.Debug, ns.UI
+local Options, Data, Guild, Debug, UI = ns.Options, ns.Data, ns.Guild, ns.Debug, ns.UI
 local Display = ns.Display
 
 local ADDON_PREFIX_COLOR = "FFD12525"
@@ -56,7 +56,7 @@ Display.RANK_NAMES = RANK_NAMES
 Display.SCOREBOARD_RANK_COLORS = SCOREBOARD_RANK_COLORS
 
 local function ShouldShowPopup()
-	if (not Data.GetOption("popup")) then
+	if (not Options.Get("popup")) then
 		return false
 	end
 
@@ -65,7 +65,7 @@ local function ShouldShowPopup()
 		inInstance = true
 	end
 
-	return not inInstance or Data.GetOption("instance")
+	return not inInstance or Options.Get("instance")
 end
 
 function Display.ColorMessage(hexColor, message)
@@ -117,7 +117,7 @@ local function FormatKill(killerName, killerClass, victimName, victimClass, leve
 end
 
 function Display.AnnounceKill(killer, victim, isFirstKill, lastRankIndex)
-	if (not Data.GetOption("report")) then
+	if (not Options.Get("report")) then
 		return
 	end
 
@@ -227,8 +227,8 @@ local function Slash_BullyTGD_Hiscore()
 end
 
 local function Slash_BullyTGD_ToggleOption(option)
-	local value = not Data.GetOption(option.key)
-	Data.SetOption(option.key, value)
+	local value = not Options.Get(option.key)
+	Options.Set(option.key, value)
 	if (option.on == nil) then
 		return
 	end
@@ -239,8 +239,8 @@ local function Slash_BullyTGD_ToggleOption(option)
 		TGDPrint(option.off)
 	end
 
-	if (option.parent ~= nil and not Data.GetOption(option.parent)) then
-		TGDPrint("This only counts while " .. Data.OPTIONS_BY_KEY[option.parent].label .. " is on, see /tgd opt " .. option.parent)
+	if (option.parent ~= nil and not Options.Get(option.parent)) then
+		TGDPrint("This only counts while " .. Options.OPTIONS_BY_KEY[option.parent].label .. " is on, see /tgd opt " .. option.parent)
 	end
 end
 
@@ -251,7 +251,7 @@ function Display.RunTest()
 	TGDPrint(message)
 	if (ShouldShowPopup()) then
 		TGDPopup(message)
-	elseif (not Data.GetOption("popup")) then
+	elseif (not Options.Get("popup")) then
 		TGDPrint("Popups are off, so no popup was shown")
 	else
 		TGDPrint("Popups are off in instances, so no popup was shown")
@@ -259,7 +259,7 @@ function Display.RunTest()
 end
 
 local function Slash_BullyTGD_Debug()
-	Data.SetOption("debug", not Data.GetOption("debug"))
+	Options.Set("debug", not Options.Get("debug"))
 end
 
 local function Slash_BullyTGD_Migrate()
@@ -285,7 +285,7 @@ local TGD_SLASH_COMMANDS = {
 	["migrate"] = Slash_BullyTGD_Migrate
 }
 
-for _, option in ipairs(Data.OPTIONS) do
+for _, option in ipairs(Options.OPTIONS) do
 	TGD_SLASH_COMMANDS["opt " .. option.key] = function()
 		Slash_BullyTGD_ToggleOption(option)
 	end
@@ -315,10 +315,10 @@ local function Slash_BullyTGD_Help()
 	print("    /tgd log - Display your most recent gnome kills")
 	print("    /tgd hiscore - Display your guild's gnome kill scoreboard")
 	print("    /tgd options - Open the settings panel")
-	for _, option in ipairs(Data.OPTIONS) do
+	for _, option in ipairs(Options.OPTIONS) do
 		if (not option.troubleshooting) then
 			local indent = option.parent and "        " or "    "
-			print(indent .. "/tgd opt " .. option.key .. " [" .. TGDPrintOption(Data.GetOption(option.key)) .. "] - " .. option.help)
+			print(indent .. "/tgd opt " .. option.key .. " [" .. TGDPrintOption(Options.Get(option.key)) .. "] - " .. option.help)
 		end
 	end
 	print("    /tgd test - Show a sample kill message and popup without counting it")
@@ -327,7 +327,7 @@ local function Slash_BullyTGD_Help()
 		print("    /tgd migrate - Move the " .. (tonumber(unclaimed.kills) or 0) .. " kills from an older version to this character")
 	end
 
-	print("    /tgd debug [" .. TGDPrintOption(Data.GetOption("debug")) .. "] - Print the kill events the game sends and save the ones for players, for troubleshooting. Stays on until you turn it off")
+	print("    /tgd debug [" .. TGDPrintOption(Options.Get("debug")) .. "] - Print the kill events the game sends and save the ones for players, for troubleshooting. Stays on until you turn it off")
 	print("    /tgd debug clear - Delete the saved debug lines")
 end
 

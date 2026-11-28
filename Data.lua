@@ -1,68 +1,11 @@
 local _, ns = ...
-local Data, Debug = ns.Data, ns.Debug
+local Data, Debug, Options = ns.Data, ns.Debug, ns.Options
 
 local DATABASE_VERSION = 2
 local MIGRATION_LOG_MAX_ENTRIES = 20
 
 local RANKS = {0, 10, 50, 100, 250, 500, 1000, 1500, 2500, 5000, 10000}
 
-local OPTIONS = {
-	{
-		key = "report",
-		default = true,
-		label = "Report kills",
-		tooltip = "Print a message in chat for every gnome you or your party kill.",
-		help = "Toggle kill messages",
-		on = "Now reporting gnome kills",
-		off = "Now no longer reporting gnome kills"
-	},
-	{
-		key = "popup",
-		default = true,
-		label = "Show popups",
-		tooltip = "Show kills and rank-ups as a raid warning in the middle of the screen.",
-		help = "Toggle popup messages everywhere",
-		on = "Now showing popups",
-		off = "Now no longer showing popups"
-	},
-	{
-		key = "instance",
-		default = false,
-		label = "Popups in instances",
-		tooltip = "Also show popups in dungeons, raids and battlegrounds.",
-		help = "Toggle popup messages in instances such as dungeons, raids and battlegrounds",
-		on = "Now showing popups in instances",
-		off = "Now no longer showing popups in instances",
-		parent = "popup"
-	},
-	{
-		key = "minimap",
-		default = false,
-		label = "Minimap button",
-		tooltip = "Show a BullyTGD button on the minimap. Left-click it to open the window, right-click it for these settings, and drag it to move it.",
-		help = "Toggle the minimap button",
-		on = "Now showing the minimap button",
-		off = "Now hiding the minimap button"
-	},
-	{
-		key = "debug",
-		default = false,
-		label = "Debug mode",
-		tooltip = "Print the kill events the game sends, and save the ones for players so they can be read from the saved variables after a /reload. Mob kills are only printed. Stays on until you turn it off. The same as /tgd debug.",
-		help = "Toggle debug mode",
-		troubleshooting = true
-	}
-}
-
-local OPTIONS_BY_KEY = {}
-for _, option in ipairs(OPTIONS) do
-	OPTIONS_BY_KEY[option.key] = option
-end
-
-Data.OPTIONS = OPTIONS
-Data.OPTIONS_BY_KEY = OPTIONS_BY_KEY
-
-local optionSettings = {}
 local dataNotes = {}
 local migrationEntries = {}
 local newerData = false
@@ -85,31 +28,6 @@ end
 
 function Data.GetKills()
 	return BullyTGDCharDB.kills
-end
-
-function Data.GetOption(key)
-	return BullyTGDDB.options[key]
-end
-
-function Data.OnOptionsChanged()
-	MarkAccountWritten()
-	Debug.Sync()
-	ns.Notify("options")
-end
-
-function Data.SetOption(key, value)
-	local setting = optionSettings[key]
-	if (setting ~= nil) then
-		setting:SetValue(value)
-	else
-		BullyTGDDB.options[key] = value
-	end
-
-	Data.OnOptionsChanged()
-end
-
-function Data.BindOptionSetting(key, setting)
-	optionSettings[key] = setting
 end
 
 function Data.CachePlayer(guid, name, class, server)
@@ -300,7 +218,7 @@ function Data.Init()
 	db.debugLog = type(db.debugLog) == "table" and db.debugLog or {}
 	db.migrationLog = type(db.migrationLog) == "table" and db.migrationLog or {}
 	db.options = type(db.options) == "table" and db.options or {}
-	for _, option in ipairs(OPTIONS) do
+	for _, option in ipairs(Options.OPTIONS) do
 		if (db.options[option.key] == nil) then
 			db.options[option.key] = option.default
 		end

@@ -10,6 +10,7 @@
 ## SavedVariablesPerCharacter: BullyTGDCharDB
 
 BullyTGD.lua
+Options.lua
 Data.lua
 Guild.lua
 Display.lua
