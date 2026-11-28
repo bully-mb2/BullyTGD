@@ -1,10 +1,13 @@
-## Interface: 11507
-## Title: Total Gnome Death
+## Interface: 16001
+## Title: BullyTGD
 ## Notes: Track Gnome kills across characters and within parties
 ## Author: ABully
-## Version: 1.2.1
-## RequiredDeps:
-## SavedVariables: TotalGnomeDeathDB
-## SavedVariablesPerCharacter: TotalGnomeDeathCharacterDB
+## Version: 2.6.0
+## Category: Bully
+## IconTexture: Interface\TargetingFrame\UI-RaidTargetingIcon_8
+## AddonCompartmentFunc: BullyTGD_OnAddonCompartmentClick
+## SavedVariables: BullyTGDDB
+## SavedVariablesPerCharacter: BullyTGDCharDB
 
-TotalGnomeDeath.lua
+BullyTGD.lua
+UI.lua
