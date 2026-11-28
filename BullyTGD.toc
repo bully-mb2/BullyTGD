@@ -17,5 +17,8 @@ Data.lua
 Guild.lua
 Display.lua
 Debug.lua
-UI.lua
+UI\Widgets.lua
+UI\Pages.lua
+UI\Window.lua
+UI\Minimap.lua
 Commands.lua

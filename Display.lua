@@ -93,6 +93,14 @@ end
 
 local LevelSuffix = Display.LevelSuffix
 
+function Display.GnomesKilledText(kills)
+	if (kills == 1) then
+		return "1 gnome killed"
+	end
+
+	return kills .. " gnomes killed"
+end
+
 function Display.Print(message)
 	print(ColorMessage(ADDON_PREFIX_COLOR, ns.ADDON_PREFIX .. " " .. message))
 end

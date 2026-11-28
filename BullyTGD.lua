@@ -6,6 +6,8 @@ ns.Data = {}
 ns.Guild = {}
 ns.Display = {}
 ns.Debug = {}
+ns.Widgets = {}
+ns.Pages = {}
 ns.UI = {}
 
 local Options, Data, Display, Debug = ns.Options, ns.Data, ns.Display, ns.Debug
