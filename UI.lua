@@ -1,4 +1,5 @@
 local _, ns = ...
+local Data, Guild, Display, Debug, UI = ns.Data, ns.Guild, ns.Display, ns.Debug, ns.UI
 
 local WINDOW_NAME = "BullyTGDFrame"
 local WINDOW_WIDTH = 640
@@ -25,7 +26,7 @@ local selectedTab = 1
 local minimapButton = nil
 
 local function ClassText(class, text)
-	return ns.ColorMessage(ns.GetClassHexColor(class), text)
+	return Display.ColorMessage(Display.GetClassHexColor(class), text)
 end
 
 local function GnomesKilledText(kills)
@@ -215,13 +216,13 @@ local function CreateRankHeader(panel)
 	nextRank:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
 
 	return function(summary)
-		rank:SetText(summary.rank.name)
+		rank:SetText(Display.RANK_NAMES[summary.rankIndex])
 		kills:SetText(GnomesKilledText(summary.kills))
-		if (summary.nextRank ~= nil) then
-			bar:SetMinMaxValues(0, summary.nextRank.kills - summary.rank.kills)
-			bar:SetValue(summary.kills - summary.rank.kills)
-			barText:SetText(summary.kills .. " / " .. summary.nextRank.kills)
-			nextRank:SetText("Next rank: " .. summary.nextRank.name .. " at " .. summary.nextRank.kills .. " kills")
+		if (summary.nextRankKills ~= nil) then
+			bar:SetMinMaxValues(0, summary.nextRankKills - summary.rankKills)
+			bar:SetValue(summary.kills - summary.rankKills)
+			barText:SetText(summary.kills .. " / " .. summary.nextRankKills)
+			nextRank:SetText("Next rank: " .. Display.RANK_NAMES[summary.rankIndex + 1] .. " at " .. summary.nextRankKills .. " kills")
 		else
 			bar:SetMinMaxValues(0, 1)
 			bar:SetValue(1)
@@ -248,7 +249,7 @@ local function BuildOverview(panel)
 	refresh:SetText("Refresh")
 	refresh:SetMotionScriptsWhileDisabled(true)
 	refresh:SetScript("OnEnter", function(self)
-		ShowTooltip(self, "Refresh", "Ask guildmates who run BullyTGD or Total Gnome Death for their counts. This page also asks when you open it. At most once every " .. ns.SCOREBOARD_REFRESH_SECONDS .. " seconds.")
+		ShowTooltip(self, "Refresh", "Ask guildmates who run BullyTGD or Total Gnome Death for their counts. This page also asks when you open it. At most once every " .. Guild.SCOREBOARD_REFRESH_SECONDS .. " seconds.")
 	end)
 	refresh:SetScript("OnLeave", HideTooltip)
 
@@ -262,14 +263,14 @@ local function BuildOverview(panel)
 		{title = "Rank", width = 160},
 		{title = "Updated", width = 66}
 	}, function(row)
-		local medal = ns.SCOREBOARD_RANK_COLORS[row.position] or DEFAULT_COLOR
-		return {ns.ColorMessage(medal, row.position .. "."), ClassText(row.class, row.name), tostring(row.kills), row.rank.name, FormatAge(row.lastUpdate)}
+		local medal = Display.SCOREBOARD_RANK_COLORS[row.position] or DEFAULT_COLOR
+		return {Display.ColorMessage(medal, row.position .. "."), ClassText(row.class, row.name), tostring(row.kills), Display.RANK_NAMES[row.rankIndex], FormatAge(row.lastUpdate)}
 	end)
 
 	local function Refresh()
-		RefreshHeader(ns.GetSummary())
+		RefreshHeader(Data.GetSummary())
 		local inGuild = IsInGuild()
-		local fetching = ns.IsFetchingScoreboard()
+		local fetching = Guild.IsFetchingScoreboard()
 		if (not inGuild) then
 			status:SetText("You need to be in a guild to see the scoreboard")
 		elseif (fetching) then
@@ -278,12 +279,12 @@ local function BuildOverview(panel)
 			status:SetText("Guildmates who run BullyTGD or Total Gnome Death")
 		end
 
-		refresh:SetEnabled(inGuild and not fetching and ns.GetScoreboardCooldown() == 0)
-		list:SetRows(NumberRows(ns.GetScoreboard()), "No scoreboard data yet")
+		refresh:SetEnabled(inGuild and not fetching and Guild.GetScoreboardCooldown() == 0)
+		list:SetRows(NumberRows(Data.GetScoreboard()), "No scoreboard data yet")
 	end
 
 	refresh:SetScript("OnClick", function()
-		ns.RequestScoreboard()
+		Guild.RequestScoreboard()
 		Refresh()
 	end)
 
@@ -308,19 +309,20 @@ local function BuildRanks(panel)
 		{title = "Kills", width = 60, justify = "RIGHT"},
 		{title = "Progress", width = 120}
 	}, function(row)
+		local name = Display.RANK_NAMES[row.index]
 		if (row.isCurrent) then
-			return {ns.ColorMessage(CURRENT_RANK_COLOR, row.name), tostring(row.kills), ns.ColorMessage(CURRENT_RANK_COLOR, "Your rank")}
+			return {Display.ColorMessage(CURRENT_RANK_COLOR, name), tostring(row.kills), Display.ColorMessage(CURRENT_RANK_COLOR, "Your rank")}
 		elseif (row.isReached) then
-			return {row.name, tostring(row.kills), ns.ColorMessage(REACHED_RANK_COLOR, "Reached")}
+			return {name, tostring(row.kills), Display.ColorMessage(REACHED_RANK_COLOR, "Reached")}
 		end
 
-		return {ns.ColorMessage(LOCKED_RANK_COLOR, row.name), tostring(row.kills), row.remaining .. " to go"}
+		return {Display.ColorMessage(LOCKED_RANK_COLOR, name), tostring(row.kills), row.remaining .. " to go"}
 	end)
 
 	return function()
-		local summary = ns.GetSummary()
+		local summary = Data.GetSummary()
 		RefreshHeader(summary)
-		list:SetRows(ns.GetRanks(), "")
+		list:SetRows(Data.GetRanks(), "")
 		unique:SetText("Different gnomes killed: " .. summary.uniqueGnomes)
 		local kill = summary.lastKill
 		if (kill == nil) then
@@ -346,7 +348,7 @@ local function BuildTop(panel)
 	end)
 
 	return function()
-		list:SetRows(NumberRows(ns.GetTopVictims()), "No gnomes killed yet!")
+		list:SetRows(NumberRows(Data.GetTopVictims()), "No gnomes killed yet!")
 	end
 end
 
@@ -361,7 +363,7 @@ local function BuildLog(panel)
 	end)
 
 	return function()
-		list:SetRows(ns.GetLogEntries(), "No gnomes killed yet!")
+		list:SetRows(Data.GetLogEntries(), "No gnomes killed yet!")
 	end
 end
 
@@ -371,7 +373,7 @@ local function BuildOptions(panel)
 	heading:SetText("Options")
 
 	local labels = {}
-	for _, option in ipairs(ns.OPTIONS) do
+	for _, option in ipairs(Data.OPTIONS) do
 		labels[option.key] = option.label
 	end
 
@@ -380,7 +382,7 @@ local function BuildOptions(panel)
 		local x = option.parent and 36 or 12
 		local check = CreateCheck(panel, WINDOW_NAME .. "Option" .. index, option.label, x, y)
 		check:SetScript("OnClick", function(self)
-			ns.SetOption(option.key, self:GetChecked() and true or false)
+			Data.SetOption(option.key, self:GetChecked() and true or false)
 		end)
 		check:SetMotionScriptsWhileDisabled(true)
 		check:SetScript("OnEnter", function(self)
@@ -397,7 +399,7 @@ local function BuildOptions(panel)
 
 	local troubleshootingOptions = {}
 	local y = -36
-	for i, option in ipairs(ns.OPTIONS) do
+	for i, option in ipairs(Data.OPTIONS) do
 		if (option.troubleshooting) then
 			table.insert(troubleshootingOptions, i)
 		else
@@ -411,7 +413,7 @@ local function BuildOptions(panel)
 	test:SetPoint("TOPLEFT", 16, y - 6)
 	test:SetText("Show test popup")
 	test:SetScript("OnClick", function()
-		ns.RunTest()
+		Display.RunTest()
 	end)
 	y = y - 46
 
@@ -421,7 +423,7 @@ local function BuildOptions(panel)
 	y = y - 24
 
 	for _, index in ipairs(troubleshootingOptions) do
-		AddOptionCheck(ns.OPTIONS[index], index, y)
+		AddOptionCheck(Data.OPTIONS[index], index, y)
 		y = y - 34
 	end
 
@@ -432,20 +434,20 @@ local function BuildOptions(panel)
 	clear:SetPoint("TOPLEFT", 200, y)
 	clear:SetText("Delete saved lines")
 	clear:SetScript("OnClick", function()
-		ns.ClearDebugLog()
+		Debug.ClearLog()
 	end)
 
 	return function()
 		for key, entry in pairs(checks) do
-			entry.check:SetChecked(ns.GetOption(key) and true or false)
+			entry.check:SetChecked(Data.GetOption(key) and true or false)
 			if (entry.parent ~= nil) then
-				local usable = ns.GetOption(entry.parent) and true or false
+				local usable = Data.GetOption(entry.parent) and true or false
 				entry.check:SetEnabled(usable)
 				entry.check.label:SetFontObject(usable and "GameFontHighlight" or "GameFontDisable")
 			end
 		end
 
-		local count = ns.GetDebugLineCount()
+		local count = Debug.GetLineCount()
 		lines:SetText("Saved debug lines: " .. count)
 		clear:SetEnabled(count > 0)
 	end
@@ -525,7 +527,7 @@ local function BuildData(panel)
 	end)
 
 	return function()
-		local stats = ns.GetDataStats()
+		local stats = Data.GetDataStats()
 		for i, row in ipairs(ROWS) do
 			values[i]:SetText(row[2](stats))
 		end
@@ -536,7 +538,7 @@ end
 
 local TABS = {
 	{key = "overview", label = "Overview", build = BuildOverview, onShow = function()
-		ns.RequestScoreboard()
+		Guild.RequestScoreboard()
 	end},
 	{key = "top", label = "Top gnomes", build = BuildTop},
 	{key = "log", label = "Kill log", build = BuildLog},
@@ -596,7 +598,7 @@ local function RefreshWindow()
 		return
 	end
 
-	local debugOn = ns.GetOption("debug") and true or false
+	local debugOn = Data.GetOption("debug") and true or false
 	for i, tab in ipairs(tabs) do
 		if (TABS[i].debugOnly) then
 			tab.button:SetShown(debugOn)
@@ -608,8 +610,8 @@ local function RefreshWindow()
 		return
 	end
 
-	local summary = ns.GetSummary()
-	window.subtitle:SetText(summary.rank.name .. ", " .. GnomesKilledText(summary.kills))
+	local summary = Data.GetSummary()
+	window.subtitle:SetText(Display.RANK_NAMES[summary.rankIndex] .. ", " .. GnomesKilledText(summary.kills))
 	tabs[selectedTab].Refresh()
 end
 
@@ -780,7 +782,7 @@ local function CreateWindow()
 	SelectTab(index)
 end
 
-function ns.ToggleWindow()
+function UI.ToggleWindow()
 	if (not ns.IsReady()) then
 		return
 	end
@@ -872,9 +874,9 @@ local function CreateMinimapButton()
 
 	button:SetScript("OnClick", function(_, mouseButton)
 		if (mouseButton == "RightButton") then
-			ns.OpenSettings()
+			UI.OpenSettings()
 		else
-			ns.ToggleWindow()
+			UI.ToggleWindow()
 		end
 	end)
 	button:SetScript("OnDragStart", function(self)
@@ -886,10 +888,10 @@ local function CreateMinimapButton()
 		self:UnlockHighlight()
 	end)
 	button:SetScript("OnEnter", function(self)
-		local summary = ns.GetSummary()
+		local summary = Data.GetSummary()
 		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		GameTooltip:SetText("BullyTGD", 1, 1, 1)
-		GameTooltip:AddLine(GnomesKilledText(summary.kills) .. ", " .. summary.rank.name)
+		GameTooltip:AddLine(GnomesKilledText(summary.kills) .. ", " .. Display.RANK_NAMES[summary.rankIndex])
 		GameTooltip:AddLine("Left-click to open, right-click for settings, drag to move", 0.7, 0.7, 0.7, true)
 		GameTooltip:Show()
 	end)
@@ -899,7 +901,7 @@ local function CreateMinimapButton()
 end
 
 local function UpdateMinimapButton()
-	local wanted = ns.GetOption("minimap") and true or false
+	local wanted = Data.GetOption("minimap") and true or false
 	if (wanted and minimapButton == nil) then
 		CreateMinimapButton()
 		C_Timer.After(1, PositionMinimapButton)
@@ -910,6 +912,77 @@ local function UpdateMinimapButton()
 		if (wanted) then
 			PositionMinimapButton()
 		end
+	end
+end
+
+local settingsCategory = nil
+
+local function RegisterBullyCategory(name)
+	if (Settings.RegisterVerticalLayoutSubcategory == nil) then
+		return Settings.RegisterVerticalLayoutCategory(name)
+	end
+
+	local parent = BullySettingsCategory
+	if (parent == nil) then
+		parent = Settings.RegisterVerticalLayoutCategory("Bully")
+		Settings.RegisterAddOnCategory(parent)
+		BullySettingsCategory = parent
+	end
+
+	local category, layout = Settings.RegisterVerticalLayoutSubcategory(parent, name)
+	if (CreateSettingsButtonInitializer ~= nil and Settings.RegisterInitializer ~= nil) then
+		local notes = C_AddOns and C_AddOns.GetAddOnMetadata(name, "Notes")
+		Settings.RegisterInitializer(parent, CreateSettingsButtonInitializer(name, "Open", function()
+			Settings.OpenToCategory(category:GetID())
+		end, notes, false))
+	end
+
+	return category, layout
+end
+
+function UI.RegisterSettingsPanel()
+	if (Settings == nil or Settings.RegisterVerticalLayoutCategory == nil or Settings.RegisterAddOnSetting == nil) then
+		return
+	end
+
+	local category = RegisterBullyCategory("BullyTGD")
+	local initializers = {}
+	for _, option in ipairs(Data.OPTIONS) do
+		local setting = Settings.RegisterAddOnSetting(category, "BullyTGD_" .. option.key, option.key, BullyTGDDB.options, type(option.default), option.label, option.default)
+		if (setting.SetValueChangedCallback ~= nil) then
+			setting:SetValueChangedCallback(Data.OnOptionsChanged)
+		end
+
+		local initializer = Settings.CreateCheckbox(category, setting, option.tooltip)
+		initializers[option.key] = initializer
+		local parentInitializer = option.parent and initializers[option.parent]
+		if (initializer ~= nil and parentInitializer ~= nil and initializer.SetParentInitializer ~= nil) then
+			initializer:SetParentInitializer(parentInitializer, function()
+				return Data.GetOption(option.parent) and true or false
+			end)
+		end
+
+		Data.BindOptionSetting(option.key, setting)
+	end
+
+	Settings.RegisterAddOnCategory(category)
+	settingsCategory = category
+end
+
+function UI.OpenSettings()
+	if (settingsCategory == nil) then
+		Display.Print("The settings panel isn't available, use /tgd opt instead")
+		return
+	end
+
+	Settings.OpenToCategory(settingsCategory:GetID())
+end
+
+function BullyTGD_OnAddonCompartmentClick(_, mouseButton)
+	if (mouseButton == "RightButton") then
+		UI.OpenSettings()
+	else
+		UI.ToggleWindow()
 	end
 end
 

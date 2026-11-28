@@ -10,4 +10,8 @@
 ## SavedVariablesPerCharacter: BullyTGDCharDB
 
 BullyTGD.lua
+Data.lua
+Guild.lua
+Display.lua
+Debug.lua
 UI.lua

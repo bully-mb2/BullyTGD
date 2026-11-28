@@ -1,140 +1,38 @@
 local ADDON_NAME, ns = ...
 
+ns.Data = {}
+ns.Guild = {}
+ns.Display = {}
+ns.Debug = {}
+ns.UI = {}
+
+local Data, Display, Debug, UI = ns.Data, ns.Display, ns.Debug, ns.UI
+
 -- Constants
 local ADDON_PREFIX = "[TGD]"
-local ADDON_PREFIX_COLOR = "FFD12525"
 local ADDON_VERSION = "2.6.0"
-local DATABASE_VERSION = 2
-local MAX_LINES = 25
-local SCOREBOARD_UPDATE_MAX_DELAY_SECONDS = 2
-local SCOREBOARD_REFRESH_SECONDS = 30
-local MAX_SCOREBOARD_KILL_DIGITS = 7
 local DUPLICATE_KILL_WINDOW_SECONDS = 1
-local DEBUG_LOG_MAX_LINES = 300
-local MIGRATION_LOG_MAX_ENTRIES = 20
 local UNKNOWN_NAME = "Unknown"
-local DEFAULT_COLOR = "FFFFFFFF"
 
-local CRINGE_ONELINERS = {
-	"Gnome Killed!",
-	"Rat Exterminated!",
-	"Pest Controlled!",
-	"Vermin Expelled!",
-	"Disease Cured!",
-	"World Bettered!",
-	"One less problem in the world...",
-	"Abomination Removed!",
-	"Disgusting Freak Destroyed!",
-	"Sickly Child Destroyed!",
-	"Gnome Obliterated!",
-	"Gnome Curb Stomped!",
-	"Gnome Gut Punched!",
-	"Gnome Eviscerated!",
-	"Gnome Trashed!",
-	"Gnome painted across the wall!",
-	"Gnome Destroyed!",
-	"Gnome Vaporized!",
-	"Gnome Devastated!",
-	"Gnome Pulverized!",
-	"Gnome Banished!",
-	"Gnome Exsanguinated!"
-}
-
-local RANKS = {
-	{kills = 0, name = "Novice Gnome Killer"},
-	{kills = 10, name = "Upstart Gnome Destroyer"},
-	{kills = 50, name = "Part-time Gnome Demolisher"},
-	{kills = 100, name = "Gnome Murdering Aspirant"},
-	{kills = 250, name = "Gnome Killing Cultist"},
-	{kills = 500, name = "Master Gnome Killer"},
-	{kills = 1000, name = "Total Gnome Death Enjoyer"},
-	{kills = 1500, name = "Gnome Eviscerating Machine"},
-	{kills = 2500, name = "Gnomist, Destroyer of Gnomes"},
-	{kills = 5000, name = "Gnome Murdering Messiah"},
-	{kills = 10000, name = "Sick in the head"}
-}
-
-local SCOREBOARD_RANK_DEFAULT_COLOR = "FFFFFFFF"
-local SCOREBOARD_RANK_COLORS = {
-	[1] = "FFD7D700",
-	[2] = "FF999999",
-	[3] = "FFCC9933"
-}
-
-local OPTIONS = {
-	{
-		key = "report",
-		default = true,
-		label = "Report kills",
-		tooltip = "Print a message in chat for every gnome you or your party kill.",
-		help = "Toggle kill messages",
-		on = "Now reporting gnome kills",
-		off = "Now no longer reporting gnome kills"
-	},
-	{
-		key = "popup",
-		default = true,
-		label = "Show popups",
-		tooltip = "Show kills and rank-ups as a raid warning in the middle of the screen.",
-		help = "Toggle popup messages everywhere",
-		on = "Now showing popups",
-		off = "Now no longer showing popups"
-	},
-	{
-		key = "instance",
-		default = false,
-		label = "Popups in instances",
-		tooltip = "Also show popups in dungeons, raids and battlegrounds.",
-		help = "Toggle popup messages in instances such as dungeons, raids and battlegrounds",
-		on = "Now showing popups in instances",
-		off = "Now no longer showing popups in instances",
-		parent = "popup"
-	},
-	{
-		key = "minimap",
-		default = false,
-		label = "Minimap button",
-		tooltip = "Show a BullyTGD button on the minimap. Left-click it to open the window, right-click it for these settings, and drag it to move it.",
-		help = "Toggle the minimap button",
-		on = "Now showing the minimap button",
-		off = "Now hiding the minimap button"
-	},
-	{
-		key = "debug",
-		default = false,
-		label = "Debug mode",
-		tooltip = "Print the kill events the game sends, and save the ones for players so they can be read from the saved variables after a /reload. Mob kills are only printed. Stays on until you turn it off. The same as /tgd debug.",
-		help = "Toggle debug mode",
-		troubleshooting = true
-	}
-}
-
-local OPTIONS_BY_KEY = {}
-for _, option in ipairs(OPTIONS) do
-	OPTIONS_BY_KEY[option.key] = option
-end
-
-local TGD_ADDON_MESSAGES = {}
-local ADDON_MESSAGE_SCOREBOARD_UPDATE = 1
-local ADDON_MESSAGE_SCOREBOARD_REQUEST = 2
+ns.ADDON_PREFIX = ADDON_PREFIX
+ns.ADDON_VERSION = ADDON_VERSION
+ns.ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
+ns.UNKNOWN_NAME = UNKNOWN_NAME
 
 -- Set up session database
 local SessionDB = {
 	ready = false,
-	debug = false,
-	killEvent = nil,
-	LastScoreboardUpdateRequestTime = 0,
-	lastScoreboardRequest = nil,
-	fetchingScoreboard = false,
-	gnomes = {},
-	recentKills = {},
-	dataNotes = {},
-	migrationEntries = {},
-	newerData = false
+	killEvent = nil
 }
 
-local optionSettings = {}
-local settingsCategory = nil
+ns.SessionDB = SessionDB
+
+local gnomes = {}
+local recentKills = {}
+
+function ns.IsReady()
+	return SessionDB.ready
+end
 
 local function IsSecret(value)
 	return issecretvalue ~= nil and issecretvalue(value)
@@ -148,31 +46,12 @@ local function Readable(value)
 	return value
 end
 
+ns.IsSecret = IsSecret
+ns.Readable = Readable
+
 local function IsPlayerGUID(guid)
 	guid = Readable(guid)
 	return type(guid) == "string" and guid:sub(1, 7) == "Player-"
-end
-
-local function MarkAccountWritten()
-	BullyTGDDB.lastWrite = time()
-end
-
-local function MarkCharacterWritten()
-	BullyTGDCharDB.lastWrite = time()
-end
-
--- General Functionality
-local function AddKills(kills)
-	BullyTGDCharDB.kills = BullyTGDCharDB.kills + kills
-	MarkCharacterWritten()
-end
-
-local function GetKills()
-	return BullyTGDCharDB.kills
-end
-
-local function GetOption(key)
-	return BullyTGDDB.options[key]
 end
 
 local listeners = {}
@@ -181,7 +60,7 @@ function ns.RegisterCallback(callback)
 	table.insert(listeners, callback)
 end
 
-local function Notify(what)
+function ns.Notify(what)
 	for _, callback in ipairs(listeners) do
 		local ok, err = pcall(callback, what)
 		if (not ok) then
@@ -190,196 +69,15 @@ local function Notify(what)
 	end
 end
 
-local function ShouldShowPopup()
-	if (not GetOption("popup")) then
-		return false
-	end
-
-	local inInstance = IsInInstance()
-	if (IsSecret(inInstance)) then
-		inInstance = true
-	end
-
-	return not inInstance or GetOption("instance")
-end
-
-local function ColorMessage(hexColor, message)
-	return "|c" .. hexColor .. message .. "|r"
-end
-
-local function GetClassHexColor(class)
-	if (class == nil) then
-		return DEFAULT_COLOR
-	end
-
-	local _, _, _, hexColor = GetClassColor(class)
-	return hexColor or DEFAULT_COLOR
-end
-
-local function TGDPrint(message)
-	print(ColorMessage(ADDON_PREFIX_COLOR, ADDON_PREFIX .. " " .. message))
-end
-
-local function TGDPopup(message)
-	if (not ShouldShowPopup() or RaidNotice_AddMessage == nil or RaidWarningFrame == nil) then
-		return
-	end
-
-	RaidNotice_AddMessage(RaidWarningFrame, ADDON_PREFIX .. " " .. message, ChatTypeInfo["RAID_WARNING"])
-end
-
-local function TGDPrintOption(option)
-	if (option ~= false) then
-		return ColorMessage("FF00FF00", "On")
-	else
-		return ColorMessage("FFFF0000", "Off")
-	end
-end
-
-local function Describe(value)
-	if (IsSecret(value)) then
-		return "<secret>"
-	end
-
-	return tostring(value)
-end
-
-local function SaveDebugLine(text)
-	local log = BullyTGDDB.debugLog
-	table.insert(log, date("%Y-%m-%d %H:%M:%S") .. " " .. text)
-	while (#log > DEBUG_LOG_MAX_LINES) do
-		table.remove(log, 1)
-	end
-
-	MarkAccountWritten()
-	Notify("debug")
-end
-
-local function WriteDebugText(save, text)
-	TGDPrint("debug " .. text)
-	if (not save) then
-		return
-	end
-
-	local _, instanceType = IsInInstance()
-	SaveDebugLine("[" .. Describe(instanceType) .. "] " .. text)
-end
-
-local function PlayerFullName()
+function ns.PlayerFullName()
 	local name = Readable(UnitName("player")) or UNKNOWN_NAME
 	local realm = Readable(GetRealmName()) or ""
 	return name .. "-" .. realm
 end
 
-local function DataVersionText()
-	local account = BullyTGDDB.version
-	local character = BullyTGDCharDB.version
-	if (account == character) then
-		return "data v" .. Describe(account)
-	end
-
-	return "data v" .. Describe(account) .. " (account), v" .. Describe(character) .. " (character)"
-end
-
-local function SyncDebug()
-	local on = GetOption("debug") and true or false
-	if (on == SessionDB.debug) then
-		return
-	end
-
-	SessionDB.debug = on
-	if (on) then
-		local killEventName = SessionDB.killEvent or "nothing"
-		local version, build, _, interfaceVersion = GetBuildInfo()
-		SaveDebugLine("debug on: " .. PlayerFullName() .. ", BullyTGD " .. ADDON_VERSION .. ", " .. DataVersionText() .. ", client " .. version .. "." .. build .. " (" .. interfaceVersion .. "), kills through " .. killEventName)
-		TGDPrint("Debug on, listening for kills through " .. killEventName .. ". It stays on until you run /tgd debug again. Player kills are saved too, mob kills only show here. /tgd debug clear deletes the saved lines")
-		local notes = SessionDB.dataNotes
-		SessionDB.dataNotes = {}
-		for _, note in ipairs(notes) do
-			WriteDebugText(true, "data: " .. note)
-		end
-	else
-		SaveDebugLine("debug off")
-		TGDPrint("Debug off")
-	end
-end
-
-local function WriteDebug(save, label, ...)
-	SyncDebug()
-	if (not SessionDB.debug) then
-		return
-	end
-
-	local parts = {}
-	for i = 1, select("#", ...) do
-		parts[i] = Describe((select(i, ...)))
-	end
-
-	WriteDebugText(save, label .. ": " .. table.concat(parts, ", "))
-end
-
-local function DebugPrint(label, ...)
-	WriteDebug(true, label, ...)
-end
-
-local function DebugChat(label, ...)
-	WriteDebug(false, label, ...)
-end
-
 local function IsMob(guid)
 	guid = Readable(guid)
 	return type(guid) == "string" and guid ~= "" and not IsPlayerGUID(guid)
-end
-
-local function OnOptionsChanged()
-	MarkAccountWritten()
-	SyncDebug()
-	Notify("options")
-end
-
-local function SetOption(key, value)
-	local setting = optionSettings[key]
-	if (setting ~= nil) then
-		setting:SetValue(value)
-	else
-		BullyTGDDB.options[key] = value
-	end
-
-	OnOptionsChanged()
-end
-
-local function TGDSendAddonMessage(messageType, message)
-	C_ChatInfo.SendAddonMessage(ADDON_PREFIX, messageType .. "," .. message, "GUILD")
-end
-
-local function CachePlayer(guid, name, class, server)
-	if (type(guid) ~= "string" or name == nil) then
-		return
-	end
-
-	local existing = BullyTGDDB.cache[guid] or {}
-	BullyTGDDB.cache[guid] = {
-		name,
-		class or existing[2],
-		server or existing[3]
-	}
-	MarkAccountWritten()
-end
-
-local function GetCachedPlayer(guid)
-	local player = {
-		name = UNKNOWN_NAME
-	}
-
-	local entry = type(guid) == "string" and BullyTGDDB.cache[guid]
-	if (not entry) then
-		return player
-	end
-
-	player.name = entry[1] or UNKNOWN_NAME
-	player.class = entry[2]
-	player.server = entry[3]
-	return player
 end
 
 local function RememberGnome(unit)
@@ -398,14 +96,14 @@ local function RememberGnome(unit)
 		return
 	end
 
-	local entry = SessionDB.gnomes[guid] or {}
+	local entry = gnomes[guid] or {}
 	local name, realm = UnitName(unit)
 	local _, class = UnitClass(unit)
 	entry.name = Readable(name) or entry.name
 	entry.realm = Readable(realm) or entry.realm
 	entry.class = Readable(class) or entry.class
 	entry.level = Readable(UnitLevel(unit)) or entry.level
-	SessionDB.gnomes[guid] = entry
+	gnomes[guid] = entry
 end
 
 local function ResolvePlayer(guid)
@@ -418,7 +116,7 @@ local function ResolvePlayer(guid)
 		player.name = Readable(name)
 		player.realm = Readable(realm)
 
-		local seen = SessionDB.gnomes[guid]
+		local seen = gnomes[guid]
 		if (seen ~= nil) then
 			player.race = player.race or "Gnome"
 			player.name = player.name or seen.name
@@ -438,152 +136,55 @@ local function ResolvePlayer(guid)
 	return player
 end
 
-local function GetRank(kills)
-	kills = kills or 0
-	local index = 1
-	for i, rank in ipairs(RANKS) do
-		if (kills >= rank.kills) then
-			index = i
-		end
-	end
-
-	return index, RANKS[index], RANKS[index + 1]
-end
-
-local function FormatKill(killerName, killerClass, victimName, victimClass, level, total)
-	local message = CRINGE_ONELINERS[math.random(#CRINGE_ONELINERS)] .. " " .. ColorMessage(GetClassHexColor(killerClass), killerName) .. " killed " .. ColorMessage(GetClassHexColor(victimClass), victimName)
-	if (type(level) == "number" and level > 0) then
-		message = message .. " (" .. level .. ")"
-	end
-
-	return message .. " (total: " .. total .. ")"
-end
-
-local function SendScoreboardUpdate()
-	if (GetKills() < 1) then
-		return
-	end
-
-	local _, class = UnitClass("player")
-	TGDSendAddonMessage(ADDON_MESSAGE_SCOREBOARD_UPDATE, GetKills() .. "," .. class)
-	SessionDB.LastScoreboardUpdateRequestTime = time()
-end
-
-local function OnScoreboardUpdate(data, sender)
-	if (data == nil) then
-		return
-	end
-
-	local killsText, class = strsplit(",", data)
-	if (not killsText:match("^%d+$") or #killsText > MAX_SCOREBOARD_KILL_DIGITS or not RAID_CLASS_COLORS[class]) then
-		return
-	end
-
-	local name = strsplit("-", sender)
-	BullyTGDDB.Scoreboard[sender] = {
-		name = name,
-		class = class,
-		kills = tonumber(killsText),
-		lastUpdate = time()
-	}
-	MarkAccountWritten()
-	Notify("scoreboard")
-end
-
-local function RequestScoreboardUpdate()
-	TGDSendAddonMessage(ADDON_MESSAGE_SCOREBOARD_REQUEST, "r")
-end
-
-local function OnScoreboardRequest(data, sender)
-	if (time() - SessionDB.LastScoreboardUpdateRequestTime < SCOREBOARD_REFRESH_SECONDS) then
-		return
-	end
-
-	SendScoreboardUpdate()
-end
-
-local function LogKill(killerGUID, victimGUID, level)
-	local entry = {
-		time(),
-		killerGUID or false,
-		victimGUID,
-		level
-	}
-
-	AddKills(1)
-	table.insert(BullyTGDCharDB.log, entry)
-end
-
 local function IsDuplicateKill(victimGUID)
 	local now = GetTime()
-	local last = SessionDB.recentKills[victimGUID]
-	SessionDB.recentKills[victimGUID] = now
+	local last = recentKills[victimGUID]
+	recentKills[victimGUID] = now
 	return last ~= nil and now - last < DUPLICATE_KILL_WINDOW_SECONDS
 end
 
 local function OnPartyKill(killerGUID, victimGUID)
 	if (IsMob(victimGUID)) then
-		DebugChat("skipped", "not a player")
+		Debug.Chat("skipped", "not a player")
 		return
 	end
 
 	killerGUID = Readable(killerGUID)
 	victimGUID = Readable(victimGUID)
 	if (not IsPlayerGUID(victimGUID)) then
-		DebugPrint("skipped", "victim is hidden")
+		Debug.Print("skipped", "victim is hidden")
 		return
 	end
 
 	local victim = ResolvePlayer(victimGUID)
-	DebugPrint("victim", victim.name, victim.race, victim.class, victim.level)
+	Debug.Print("victim", victim.name, victim.race, victim.class, victim.level)
 	if (victim.race ~= "Gnome") then
-		DebugPrint("skipped", "not a gnome")
+		Debug.Print("skipped", "not a gnome")
 		return
 	end
 
 	if (IsDuplicateKill(victimGUID)) then
-		DebugPrint("skipped", "same kill reported again")
+		Debug.Print("skipped", "same kill reported again")
 		return
 	end
 
 	local killer = ResolvePlayer(killerGUID)
-	local killerName = killer.name or UNKNOWN_NAME
-	local victimName = victim.name or UNKNOWN_NAME
-	local isFirstKill = BullyTGDDB.cache[victimGUID] == nil
-	local lastRankIndex = GetRank(GetKills())
-	CachePlayer(killerGUID, killer.name, killer.class, killer.realm)
-	CachePlayer(victimGUID, victim.name, victim.class, victim.realm)
-	LogKill(killerGUID, victimGUID, victim.level)
-	DebugPrint("counted", "total " .. GetKills())
-	Notify("kills")
-	if (not GetOption("report")) then
-		return
-	end
-
-	local message = FormatKill(killerName, killer.class, victimName, victim.class, victim.level, GetKills())
-	TGDPrint(message)
-	TGDPopup(message)
-	if (isFirstKill) then
-		TGDPrint("First time kill!")
-	end
-
-	local rankIndex, rank, nextRank = GetRank(GetKills())
-	if (rankIndex ~= lastRankIndex) then
-		local rankupMessage = "Rank up! Congratulations " .. rank.name
-		TGDPrint(rankupMessage)
-		TGDPopup(rankupMessage)
-		if (nextRank ~= nil) then
-			TGDPrint("Next rank at " .. nextRank.kills .. " kills")
-		end
-	end
+	local isFirstKill = not Data.IsCachedPlayer(victimGUID)
+	local lastRankIndex = Data.GetRank(Data.GetKills())
+	Data.CachePlayer(killerGUID, killer.name, killer.class, killer.realm)
+	Data.CachePlayer(victimGUID, victim.name, victim.class, victim.realm)
+	Data.LogKill(killerGUID, victimGUID, victim.level)
+	Debug.Print("counted", "total " .. Data.GetKills())
+	ns.Notify("kills")
+	Display.AnnounceKill(killer, victim, isFirstKill, lastRankIndex)
 end
 
 local function OnPartyKillEvent(...)
 	local killerGUID, victimGUID = ...
 	if (IsMob(victimGUID)) then
-		DebugChat("PARTY_KILL", ...)
+		Debug.Chat("PARTY_KILL", ...)
 	else
-		DebugPrint("PARTY_KILL", ...)
+		Debug.Print("PARTY_KILL", ...)
 	end
 
 	OnPartyKill(killerGUID, victimGUID)
@@ -596,731 +197,13 @@ local function OnCombatLogEvent()
 	end
 
 	if (IsMob(destGUID)) then
-		DebugChat("combat log PARTY_KILL", sourceGUID, destGUID)
+		Debug.Chat("combat log PARTY_KILL", sourceGUID, destGUID)
 	else
-		DebugPrint("combat log PARTY_KILL", sourceGUID, destGUID)
+		Debug.Print("combat log PARTY_KILL", sourceGUID, destGUID)
 	end
 
 	OnPartyKill(sourceGUID, destGUID)
 end
-
-local function OnChatMsgAddonEvent(prefix, message, channel, sender)
-	prefix = Readable(prefix)
-	message = Readable(message)
-	channel = Readable(channel)
-	sender = Readable(sender)
-	if (prefix ~= ADDON_PREFIX or channel ~= "GUILD" or message == nil or sender == nil) then
-		return
-	end
-
-	local messageType, data = strsplit(",", message, 2)
-	local handler = TGD_ADDON_MESSAGES[tonumber(messageType)]
-	if (handler ~= nil) then
-		handler(data, sender)
-	end
-end
-
-local ACCOUNT_MIGRATIONS = {
-	[2] = function(db)
-		db.options = type(db.options) == "table" and db.options or {}
-		local moved = {}
-		for _, key in ipairs({"report", "popup", "instance"}) do
-			if (db[key] ~= nil) then
-				db.options[key] = db[key] and true or false
-				db[key] = nil
-				table.insert(moved, key)
-			end
-		end
-
-		local log = {}
-		if (type(db.log) == "table") then
-			for _, entry in ipairs(db.log) do
-				if (type(entry) == "table" and type(entry[1]) == "number") then
-					table.insert(log, entry)
-				end
-			end
-		end
-
-		local kills = tonumber(db.kills) or #log
-		db.kills = nil
-		db.log = nil
-		db.migrationConfirmation = nil
-		local notes = {}
-		if (#moved > 0) then
-			table.insert(notes, "moved options " .. table.concat(moved, ", "))
-		end
-
-		if (kills > 0 or #log > 0) then
-			db.unclaimed = {kills = kills, log = log}
-			table.insert(notes, kills .. " old kills, " .. #log .. " log lines wait for /tgd migrate")
-		end
-
-		return notes
-	end
-}
-
-local CHARACTER_MIGRATIONS = {}
-
-local function AddDataNote(text, keep)
-	table.insert(SessionDB.dataNotes, text)
-	if (keep) then
-		table.insert(SessionDB.migrationEntries, text)
-	end
-end
-
-local function SaveMigrationEntry(text)
-	local log = BullyTGDDB.migrationLog
-	table.insert(log, {time(), text})
-	while (#log > MIGRATION_LOG_MAX_ENTRIES) do
-		table.remove(log, 1)
-	end
-
-	MarkAccountWritten()
-end
-
-local function MigrateData(data, migrations, label, contentKeys, unversioned)
-	local version = tonumber(data.version)
-	if (version ~= nil) then
-		version = math.max(1, math.floor(version))
-	else
-		for _, key in ipairs(contentKeys) do
-			if (data[key] ~= nil) then
-				version = unversioned
-				AddDataNote(label .. " had no version, read as v" .. unversioned, true)
-				break
-			end
-		end
-
-		if (version == nil) then
-			data.version = DATABASE_VERSION
-			return true
-		end
-	end
-
-	if (version > DATABASE_VERSION) then
-		SessionDB.newerData = true
-		AddDataNote(label .. " v" .. version .. " is newer than v" .. DATABASE_VERSION .. ", not migrated", false)
-		return false
-	end
-
-	local changed = data.version ~= version
-	while (version < DATABASE_VERSION) do
-		local step = migrations[version + 1]
-		local notes = step ~= nil and step(data) or {}
-		version = version + 1
-		data.version = version
-		changed = true
-		AddDataNote(label .. " v" .. (version - 1) .. " -> v" .. version, true)
-		for _, note in ipairs(notes) do
-			AddDataNote(note, true)
-		end
-	end
-
-	data.version = version
-	return changed
-end
-
--- Set up persistent databases
-local function InitDatabases()
-	if (type(BullyTGDDB) ~= "table") then
-		BullyTGDDB = {}
-	end
-
-	if (type(BullyTGDCharDB) ~= "table") then
-		BullyTGDCharDB = {}
-	end
-
-	local db = BullyTGDDB
-	local characterDB = BullyTGDCharDB
-	local accountChanged = MigrateData(db, ACCOUNT_MIGRATIONS, "account data", {"kills", "log", "report", "popup", "instance", "migrationConfirmation"}, 1)
-	local characterChanged = MigrateData(characterDB, CHARACTER_MIGRATIONS, "data of " .. PlayerFullName(), {"kills", "log"}, 2)
-
-	db.cache = type(db.cache) == "table" and db.cache or {}
-	db.Scoreboard = type(db.Scoreboard) == "table" and db.Scoreboard or {}
-	db.debugLog = type(db.debugLog) == "table" and db.debugLog or {}
-	db.migrationLog = type(db.migrationLog) == "table" and db.migrationLog or {}
-	db.options = type(db.options) == "table" and db.options or {}
-	for _, option in ipairs(OPTIONS) do
-		if (db.options[option.key] == nil) then
-			db.options[option.key] = option.default
-		end
-	end
-
-	characterDB.kills = tonumber(characterDB.kills) or 0
-	characterDB.log = type(characterDB.log) == "table" and characterDB.log or {}
-
-	for _, text in ipairs(SessionDB.migrationEntries) do
-		SaveMigrationEntry(text)
-	end
-
-	SessionDB.migrationEntries = {}
-	if (accountChanged) then
-		MarkAccountWritten()
-	end
-
-	if (characterChanged) then
-		MarkCharacterWritten()
-	end
-end
-
-local function GetUnclaimed()
-	local unclaimed = BullyTGDDB.unclaimed
-	if (type(unclaimed) ~= "table") then
-		return nil
-	end
-
-	return unclaimed
-end
-
-local function ClaimOldKills()
-	local unclaimed = GetUnclaimed()
-	if (unclaimed == nil) then
-		TGDPrint("No kills from an older version are waiting to be moved")
-		return
-	end
-
-	local kills = tonumber(unclaimed.kills) or 0
-	local log = type(unclaimed.log) == "table" and unclaimed.log or {}
-	local characterDB = BullyTGDCharDB
-	for _, entry in ipairs(log) do
-		table.insert(characterDB.log, entry)
-	end
-
-	local position = {}
-	for i, entry in ipairs(characterDB.log) do
-		position[entry] = i
-	end
-
-	table.sort(characterDB.log, function(a, b)
-		local aTime = type(a[1]) == "number" and a[1] or 0
-		local bTime = type(b[1]) == "number" and b[1] or 0
-		if (aTime ~= bTime) then
-			return aTime < bTime
-		end
-
-		return position[a] < position[b]
-	end)
-	AddKills(kills)
-	BullyTGDDB.unclaimed = nil
-	local entry = kills .. " old kills, " .. #log .. " log lines moved to " .. PlayerFullName()
-	SaveMigrationEntry(entry)
-	local _, rank = GetRank(GetKills())
-	TGDPrint("Moved " .. kills .. " kills from an older version to this character. You now have " .. GetKills() .. " kills, rank " .. rank.name)
-	DebugPrint("data", entry)
-	Notify("kills")
-end
-
-local function CountEntries(list)
-	local count = 0
-	for _ in pairs(list) do
-		count = count + 1
-	end
-
-	return count
-end
-
-local function GetDataStats()
-	local db = BullyTGDDB
-	local characterDB = BullyTGDCharDB
-	local unclaimed = GetUnclaimed()
-	local migrations = {}
-	for i = #db.migrationLog, 1, -1 do
-		local entry = db.migrationLog[i]
-		if (type(entry) == "table") then
-			table.insert(migrations, {time = entry[1], text = tostring(entry[2])})
-		end
-	end
-
-	return {
-		latestVersion = DATABASE_VERSION,
-		accountVersion = db.version,
-		characterVersion = characterDB.version,
-		accountWritten = db.lastWrite,
-		characterWritten = characterDB.lastWrite,
-		kills = GetKills(),
-		logLines = #characterDB.log,
-		cachedPlayers = CountEntries(db.cache),
-		scoreboardEntries = CountEntries(db.Scoreboard),
-		debugLines = #db.debugLog,
-		debugLinesMax = DEBUG_LOG_MAX_LINES,
-		unclaimed = unclaimed ~= nil and {
-			kills = tonumber(unclaimed.kills) or 0,
-			logLines = type(unclaimed.log) == "table" and #unclaimed.log or 0
-		} or nil,
-		migrations = migrations
-	}
-end
-
-local function PrintDataNotices()
-	local unclaimed = GetUnclaimed()
-	if (unclaimed ~= nil) then
-		TGDPrint((tonumber(unclaimed.kills) or 0) .. " gnome kills from an older version of Total Gnome Death aren't on a character yet. Type /tgd migrate on the character they belong to")
-	end
-
-	if (SessionDB.newerData) then
-		TGDPrint("Your saved data is from a newer version of BullyTGD. Update the addon, this version may not read all of it")
-	end
-end
-
-local function RegisterBullyCategory(name)
-	if (Settings.RegisterVerticalLayoutSubcategory == nil) then
-		return Settings.RegisterVerticalLayoutCategory(name)
-	end
-
-	local parent = BullySettingsCategory
-	if (parent == nil) then
-		parent = Settings.RegisterVerticalLayoutCategory("Bully")
-		Settings.RegisterAddOnCategory(parent)
-		BullySettingsCategory = parent
-	end
-
-	local category, layout = Settings.RegisterVerticalLayoutSubcategory(parent, name)
-	if (CreateSettingsButtonInitializer ~= nil and Settings.RegisterInitializer ~= nil) then
-		local notes = C_AddOns and C_AddOns.GetAddOnMetadata(name, "Notes")
-		Settings.RegisterInitializer(parent, CreateSettingsButtonInitializer(name, "Open", function()
-			Settings.OpenToCategory(category:GetID())
-		end, notes, false))
-	end
-
-	return category, layout
-end
-
-local function RegisterSettingsPanel()
-	if (Settings == nil or Settings.RegisterVerticalLayoutCategory == nil or Settings.RegisterAddOnSetting == nil) then
-		return
-	end
-
-	local category = RegisterBullyCategory("BullyTGD")
-	local initializers = {}
-	for _, option in ipairs(OPTIONS) do
-		local setting = Settings.RegisterAddOnSetting(category, "BullyTGD_" .. option.key, option.key, BullyTGDDB.options, type(option.default), option.label, option.default)
-		if (setting.SetValueChangedCallback ~= nil) then
-			setting:SetValueChangedCallback(OnOptionsChanged)
-		end
-
-		local initializer = Settings.CreateCheckbox(category, setting, option.tooltip)
-		initializers[option.key] = initializer
-		local parentInitializer = option.parent and initializers[option.parent]
-		if (initializer ~= nil and parentInitializer ~= nil and initializer.SetParentInitializer ~= nil) then
-			initializer:SetParentInitializer(parentInitializer, function()
-				return GetOption(option.parent) and true or false
-			end)
-		end
-
-		optionSettings[option.key] = setting
-	end
-
-	Settings.RegisterAddOnCategory(category)
-	settingsCategory = category
-end
-
-local function OpenSettings()
-	if (settingsCategory == nil) then
-		TGDPrint("The settings panel isn't available, use /tgd opt instead")
-		return
-	end
-
-	Settings.OpenToCategory(settingsCategory:GetID())
-end
-
-function BullyTGD_OnAddonCompartmentClick(_, mouseButton)
-	if (mouseButton == "RightButton" or ns.ToggleWindow == nil) then
-		OpenSettings()
-	else
-		ns.ToggleWindow()
-	end
-end
-
-local function TopSort(a, b)
-	return a.kills > b.kills
-end
-
-local function LogSort(a, b)
-	return a[1] > b[1]
-end
-
-local function ScoreboardSort(a, b)
-	return a.kills > b.kills
-end
-
-local function GetSummary()
-	local kills = GetKills()
-	local _, rank, nextRank = GetRank(kills)
-	local victims = {}
-	local uniqueGnomes = 0
-	local latest = nil
-	for _, entry in ipairs(BullyTGDCharDB.log) do
-		if (victims[entry[3]] == nil) then
-			victims[entry[3]] = true
-			uniqueGnomes = uniqueGnomes + 1
-		end
-
-		if (latest == nil or entry[1] >= latest[1]) then
-			latest = entry
-		end
-	end
-
-	local summary = {
-		kills = kills,
-		rank = rank,
-		nextRank = nextRank,
-		uniqueGnomes = uniqueGnomes
-	}
-
-	if (latest ~= nil) then
-		local killer = GetCachedPlayer(latest[2])
-		local victim = GetCachedPlayer(latest[3])
-		summary.lastKill = {
-			time = latest[1],
-			killerName = killer.name,
-			killerClass = killer.class,
-			victimName = victim.name,
-			victimClass = victim.class,
-			level = latest[4]
-		}
-	end
-
-	return summary
-end
-
-local function GetTopVictims()
-	local counts = {}
-	for _, entry in ipairs(BullyTGDCharDB.log) do
-		counts[entry[3]] = (counts[entry[3]] or 0) + 1
-	end
-
-	local results = {}
-	for guid, kills in pairs(counts) do
-		local player = GetCachedPlayer(guid)
-		table.insert(results, {guid = guid, kills = kills, name = player.name, class = player.class})
-	end
-
-	table.sort(results, TopSort)
-	return results
-end
-
-local function GetLogEntries()
-	local entries = {}
-	for i, entry in ipairs(BullyTGDCharDB.log) do
-		entries[i] = entry
-	end
-
-	table.sort(entries, LogSort)
-	local results = {}
-	for i, entry in ipairs(entries) do
-		local killer = GetCachedPlayer(entry[2])
-		local victim = GetCachedPlayer(entry[3])
-		results[i] = {
-			time = entry[1],
-			killerName = killer.name,
-			killerClass = killer.class,
-			victimName = victim.name,
-			victimClass = victim.class,
-			level = entry[4]
-		}
-	end
-
-	return results
-end
-
-local function GetScoreboard()
-	local results = {}
-	for _, entry in pairs(BullyTGDDB.Scoreboard) do
-		local _, rank = GetRank(entry.kills)
-		table.insert(results, {name = entry.name, class = entry.class, kills = entry.kills, rank = rank, lastUpdate = entry.lastUpdate})
-	end
-
-	table.sort(results, ScoreboardSort)
-	return results
-end
-
-local function GetRanks()
-	local kills = GetKills()
-	local currentIndex = GetRank(kills)
-	local results = {}
-	for i, rank in ipairs(RANKS) do
-		results[i] = {
-			name = rank.name,
-			kills = rank.kills,
-			isReached = i <= currentIndex,
-			isCurrent = i == currentIndex,
-			remaining = math.max(0, rank.kills - kills)
-		}
-	end
-
-	return results
-end
-
-local function GetScoreboardCooldown()
-	local last = SessionDB.lastScoreboardRequest
-	if (last == nil) then
-		return 0
-	end
-
-	return math.max(0, last + SCOREBOARD_REFRESH_SECONDS - GetTime())
-end
-
-local function NotifyWhenScoreboardCanRefresh()
-	local wait = GetScoreboardCooldown()
-	if (wait > 0) then
-		C_Timer.After(wait, NotifyWhenScoreboardCanRefresh)
-		return
-	end
-
-	Notify("scoreboard")
-end
-
-local function RequestScoreboard()
-	if (not IsInGuild()) then
-		return false
-	end
-
-	if (GetScoreboardCooldown() > 0) then
-		return true, false
-	end
-
-	SessionDB.lastScoreboardRequest = GetTime()
-	SessionDB.fetchingScoreboard = true
-	RequestScoreboardUpdate()
-	C_Timer.After(SCOREBOARD_UPDATE_MAX_DELAY_SECONDS, function()
-		SessionDB.fetchingScoreboard = false
-		Notify("scoreboard")
-	end)
-	C_Timer.After(SCOREBOARD_REFRESH_SECONDS, NotifyWhenScoreboardCanRefresh)
-	return true, true
-end
-
--- Register slash commands
-local function Slash_BullyTGD_Top()
-	local results = GetTopVictims()
-	if (#results == 0) then
-		TGDPrint("No gnomes killed yet!")
-		return
-	end
-
-	local count = math.min(#results, MAX_LINES)
-	TGDPrint("Top " .. count .. " Gnomes killed")
-	for i = 1, count do
-		local result = results[i]
-		local name = ColorMessage(GetClassHexColor(result.class), result.name)
-		if (result.kills > 1) then
-			print(i .. ": " .. name .. " killed " .. result.kills .. " times")
-		else
-			print(i .. ": " .. name .. " killed once")
-		end
-	end
-end
-
-local function Slash_BullyTGD_Log()
-	local entries = GetLogEntries()
-	if (#entries == 0) then
-		TGDPrint("No gnomes killed yet!")
-		return
-	end
-
-	local count = math.min(#entries, MAX_LINES)
-	TGDPrint("Last " .. count .. " entries")
-	for i = 1, count do
-		local entry = entries[i]
-		local level = entry.level
-		local message = "[" .. date("%d/%m/%y %H:%M:%S", entry.time) .. "] " .. ColorMessage(GetClassHexColor(entry.killerClass), entry.killerName) .. " killed " .. ColorMessage(GetClassHexColor(entry.victimClass), entry.victimName)
-		if (type(level) == "number" and level > 0) then
-			message = message .. " (" .. level .. ")"
-		end
-
-		print(message)
-	end
-end
-
-local function Slash_BullyTGD_Hiscore_Display()
-	local results = GetScoreboard()
-	if (#results < 1) then
-		TGDPrint("No scoreboard data to display!")
-		return
-	end
-
-	local count = math.min(#results, MAX_LINES)
-	TGDPrint("Top " .. count .. " entries")
-	for i = 1, count do
-		local result = results[i]
-		local rankColor = SCOREBOARD_RANK_COLORS[i] or SCOREBOARD_RANK_DEFAULT_COLOR
-		print(ColorMessage(rankColor, "#" .. i) .. ": " .. ColorMessage(GetClassHexColor(result.class), result.name) .. " killed " .. result.kills .. " gnomes (rank: " .. result.rank.name .. ")")
-	end
-end
-
-local function Slash_BullyTGD_Hiscore()
-	local inGuild, sent = RequestScoreboard()
-	if (not inGuild) then
-		TGDPrint("You need to be in a guild to see the scoreboard")
-		return
-	end
-
-	if (not sent and not SessionDB.fetchingScoreboard) then
-		Slash_BullyTGD_Hiscore_Display()
-		return
-	end
-
-	TGDPrint("Fetching scoreboard data...")
-	C_Timer.After(SCOREBOARD_UPDATE_MAX_DELAY_SECONDS, Slash_BullyTGD_Hiscore_Display)
-end
-
-local function Slash_BullyTGD_ToggleOption(option)
-	local value = not GetOption(option.key)
-	SetOption(option.key, value)
-	if (option.on == nil) then
-		return
-	end
-
-	if (value) then
-		TGDPrint(option.on)
-	else
-		TGDPrint(option.off)
-	end
-
-	if (option.parent ~= nil and not GetOption(option.parent)) then
-		TGDPrint("This only counts while " .. OPTIONS_BY_KEY[option.parent].label .. " is on, see /tgd opt " .. option.parent)
-	end
-end
-
-local function Slash_BullyTGD_Test()
-	local name = UnitName("player")
-	local _, class = UnitClass("player")
-	local message = "(test) " .. FormatKill(name, class, "Testgnome", "MAGE", 60, GetKills())
-	TGDPrint(message)
-	if (ShouldShowPopup()) then
-		TGDPopup(message)
-	elseif (not GetOption("popup")) then
-		TGDPrint("Popups are off, so no popup was shown")
-	else
-		TGDPrint("Popups are off in instances, so no popup was shown")
-	end
-end
-
-local function Slash_BullyTGD_Debug()
-	SetOption("debug", not GetOption("debug"))
-end
-
-local function Slash_BullyTGD_DebugClear()
-	BullyTGDDB.debugLog = {}
-	MarkAccountWritten()
-	TGDPrint("Saved debug lines deleted")
-	Notify("debug")
-end
-
-local TGD_SLASH_COMMANDS = {
-	["top"] = Slash_BullyTGD_Top,
-	["log"] = Slash_BullyTGD_Log,
-	["score"] = Slash_BullyTGD_Hiscore,
-	["hiscore"] = Slash_BullyTGD_Hiscore,
-	["options"] = OpenSettings,
-	["test"] = Slash_BullyTGD_Test,
-	["debug"] = Slash_BullyTGD_Debug,
-	["debug clear"] = Slash_BullyTGD_DebugClear,
-	["migrate"] = ClaimOldKills
-}
-
-for _, option in ipairs(OPTIONS) do
-	TGD_SLASH_COMMANDS["opt " .. option.key] = function()
-		Slash_BullyTGD_ToggleOption(option)
-	end
-end
-
-local function Slash_BullyTGD_Help()
-	TGDPrint("BullyTGD v" .. ADDON_VERSION)
-	if (GetKills() < 1) then
-		print("You haven't killed any gnomes yet!")
-	else
-		print("You have killed a total of " .. GetKills() .. " gnomes")
-	end
-
-	local _, rank, nextRank = GetRank(GetKills())
-	print("Current rank: " .. rank.name)
-	if (nextRank ~= nil) then
-		print("Next rank at " .. nextRank.kills .. " kills")
-	else
-		print("You have reached the highest rank")
-	end
-
-	print("")
-	print("Usage:")
-	print("    /tgd - Open the BullyTGD window")
-	print("    /tgd help - Show this help")
-	print("    /tgd top - Display the names of gnomes you killed the most")
-	print("    /tgd log - Display your most recent gnome kills")
-	print("    /tgd hiscore - Display your guild's gnome kill scoreboard")
-	print("    /tgd options - Open the settings panel")
-	for _, option in ipairs(OPTIONS) do
-		if (not option.troubleshooting) then
-			local indent = option.parent and "        " or "    "
-			print(indent .. "/tgd opt " .. option.key .. " [" .. TGDPrintOption(GetOption(option.key)) .. "] - " .. option.help)
-		end
-	end
-	print("    /tgd test - Show a sample kill message and popup without counting it")
-	local unclaimed = GetUnclaimed()
-	if (unclaimed ~= nil) then
-		print("    /tgd migrate - Move the " .. (tonumber(unclaimed.kills) or 0) .. " kills from an older version to this character")
-	end
-
-	print("    /tgd debug [" .. TGDPrintOption(GetOption("debug")) .. "] - Print the kill events the game sends and save the ones for players, for troubleshooting. Stays on until you turn it off")
-	print("    /tgd debug clear - Delete the saved debug lines")
-end
-
-TGD_SLASH_COMMANDS["help"] = Slash_BullyTGD_Help
-
-local function Slash_BullyTGD(message)
-	if (not SessionDB.ready) then
-		TGDPrint("Still loading, try again in a moment")
-		return
-	end
-
-	local command = strtrim(message or ""):lower():gsub("%s+", " ")
-	if (command == "" and ns.ToggleWindow ~= nil) then
-		ns.ToggleWindow()
-		return
-	end
-
-	local handler = TGD_SLASH_COMMANDS[command]
-	if (handler ~= nil) then
-		handler()
-		return
-	end
-
-	Slash_BullyTGD_Help()
-end
-
-SLASH_BULLYTGD1 = "/tgd"
-SLASH_BULLYTGD2 = "/bullytgd"
-SLASH_BULLYTGD3 = "/totalgnomedeath"
-SlashCmdList["BULLYTGD"] = Slash_BullyTGD
-
-ns.ADDON_VERSION = ADDON_VERSION
-ns.ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
-ns.OPTIONS = OPTIONS
-ns.SCOREBOARD_RANK_COLORS = SCOREBOARD_RANK_COLORS
-ns.SCOREBOARD_REFRESH_SECONDS = SCOREBOARD_REFRESH_SECONDS
-ns.IsReady = function() return SessionDB.ready end
-ns.GetOption = GetOption
-ns.SetOption = SetOption
-ns.ColorMessage = ColorMessage
-ns.GetClassHexColor = GetClassHexColor
-ns.GetSummary = GetSummary
-ns.GetTopVictims = GetTopVictims
-ns.GetLogEntries = GetLogEntries
-ns.GetScoreboard = GetScoreboard
-ns.GetRanks = GetRanks
-ns.RequestScoreboard = RequestScoreboard
-ns.GetScoreboardCooldown = GetScoreboardCooldown
-ns.IsFetchingScoreboard = function() return SessionDB.fetchingScoreboard end
-ns.OpenSettings = OpenSettings
-ns.RunTest = Slash_BullyTGD_Test
-ns.ClearDebugLog = Slash_BullyTGD_DebugClear
-ns.GetDebugLineCount = function() return #BullyTGDDB.debugLog end
-ns.GetDataStats = GetDataStats
-
--- Register addon messages
-C_ChatInfo.RegisterAddonMessagePrefix(ADDON_PREFIX)
-TGD_ADDON_MESSAGES[ADDON_MESSAGE_SCOREBOARD_UPDATE] = OnScoreboardUpdate
-TGD_ADDON_MESSAGES[ADDON_MESSAGE_SCOREBOARD_REQUEST] = OnScoreboardRequest
 
 -- Create Base Frame
 local frame = CreateFrame("Frame")
@@ -1334,52 +217,54 @@ local function IsEventValid(event)
 	return C_EventUtils.IsEventValid(event)
 end
 
-EVENT_HANDLERS.ADDON_LOADED = function(addonName)
+local _, _, _, interfaceVersion = GetBuildInfo()
+local isForever = interfaceVersion > 16000 and interfaceVersion < 20000
+local killEvent
+local killHandler
+if (isForever or (C_EventUtils ~= nil and C_EventUtils.IsEventValid ~= nil and C_EventUtils.IsEventValid("PARTY_KILL"))) then
+	killEvent = "PARTY_KILL"
+	killHandler = OnPartyKillEvent
+	SessionDB.killEvent = "the PARTY_KILL event"
+else
+	killEvent = "COMBAT_LOG_EVENT_UNFILTERED"
+	killHandler = OnCombatLogEvent
+	SessionDB.killEvent = "the combat log"
+end
+
+function ns.RegisterEvent(event, handler)
+	EVENT_HANDLERS[event] = handler
+	if (event == killEvent or IsEventValid(event)) then
+		frame:RegisterEvent(event)
+	end
+end
+
+ns.RegisterEvent("ADDON_LOADED", function(addonName)
 	if (addonName ~= ADDON_NAME) then
 		return
 	end
 
 	frame:UnregisterEvent("ADDON_LOADED")
-	InitDatabases()
+	Data.Init()
 	SessionDB.ready = true
-	SyncDebug()
-	PrintDataNotices()
-	Notify("loaded")
-	RegisterSettingsPanel()
-end
+	Debug.Sync()
+	Display.PrintDataNotices()
+	ns.Notify("loaded")
+	UI.RegisterSettingsPanel()
+end)
 
-EVENT_HANDLERS.CHAT_MSG_ADDON = OnChatMsgAddonEvent
-
-EVENT_HANDLERS.PLAYER_TARGET_CHANGED = function()
+ns.RegisterEvent("PLAYER_TARGET_CHANGED", function()
 	RememberGnome("target")
-end
+end)
 
-EVENT_HANDLERS.UPDATE_MOUSEOVER_UNIT = function()
+ns.RegisterEvent("UPDATE_MOUSEOVER_UNIT", function()
 	RememberGnome("mouseover")
-end
+end)
 
-EVENT_HANDLERS.NAME_PLATE_UNIT_ADDED = function(unit)
+ns.RegisterEvent("NAME_PLATE_UNIT_ADDED", function(unit)
 	RememberGnome(unit)
-end
+end)
 
-local _, _, _, interfaceVersion = GetBuildInfo()
-local isForever = interfaceVersion > 16000 and interfaceVersion < 20000
-local killEvent
-if (isForever or (C_EventUtils ~= nil and C_EventUtils.IsEventValid ~= nil and C_EventUtils.IsEventValid("PARTY_KILL"))) then
-	killEvent = "PARTY_KILL"
-	EVENT_HANDLERS.PARTY_KILL = OnPartyKillEvent
-	SessionDB.killEvent = "the PARTY_KILL event"
-else
-	killEvent = "COMBAT_LOG_EVENT_UNFILTERED"
-	EVENT_HANDLERS.COMBAT_LOG_EVENT_UNFILTERED = OnCombatLogEvent
-	SessionDB.killEvent = "the combat log"
-end
-
-for event in pairs(EVENT_HANDLERS) do
-	if (event == killEvent or IsEventValid(event)) then
-		frame:RegisterEvent(event)
-	end
-end
+ns.RegisterEvent(killEvent, killHandler)
 
 frame:SetScript("OnEvent", function(_, event, ...)
 	if (event ~= "ADDON_LOADED" and not SessionDB.ready) then
