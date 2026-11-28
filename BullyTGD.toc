@@ -11,6 +11,7 @@
 
 BullyTGD.lua
 Options.lua
+Ranks.lua
 Data.lua
 Guild.lua
 Display.lua

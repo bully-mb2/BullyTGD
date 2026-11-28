@@ -1,10 +1,8 @@
 local _, ns = ...
-local Data, Debug, Options = ns.Data, ns.Debug, ns.Options
+local Data, Debug, Options, Ranks = ns.Data, ns.Debug, ns.Options, ns.Ranks
 
 local DATABASE_VERSION = 3
 local MIGRATION_LOG_MAX_ENTRIES = 20
-
-local RANKS = {0, 10, 50, 100, 250, 500, 1000, 1500, 2500, 5000, 10000}
 
 local dataNotes = {}
 local migrationEntries = {}
@@ -68,18 +66,6 @@ function Data.HasKilled(guid)
 	end
 
 	return false
-end
-
-function Data.GetRank(kills)
-	kills = kills or 0
-	local index = 1
-	for i, rankKills in ipairs(RANKS) do
-		if (kills >= rankKills) then
-			index = i
-		end
-	end
-
-	return index, RANKS[index], RANKS[index + 1]
 end
 
 function Data.LogKill(killerGUID, victimGUID, level)
@@ -438,7 +424,7 @@ end
 
 function Data.GetSummary()
 	local kills = Data.GetKills()
-	local rankIndex, rankKills, nextRankKills = Data.GetRank(kills)
+	local rank, nextRank = Ranks.ForKills(kills)
 	local victims = {}
 	local uniqueGnomes = 0
 	local latest = nil
@@ -455,9 +441,8 @@ function Data.GetSummary()
 
 	local summary = {
 		kills = kills,
-		rankIndex = rankIndex,
-		rankKills = rankKills,
-		nextRankKills = nextRankKills,
+		rank = rank,
+		nextRank = nextRank,
 		uniqueGnomes = uniqueGnomes
 	}
 
@@ -502,8 +487,8 @@ end
 function Data.GetScoreboard()
 	local results = {}
 	for sender, entry in pairs(CurrentGuildScoreboard()) do
-		local rankIndex = Data.GetRank(entry.kills)
-		table.insert(results, {key = sender, name = entry.name, class = entry.class, kills = entry.kills, rankIndex = rankIndex, lastUpdate = entry.lastUpdate})
+		local rank = Ranks.ForKills(entry.kills)
+		table.insert(results, {key = sender, name = entry.name, class = entry.class, kills = entry.kills, rank = rank, lastUpdate = entry.lastUpdate})
 	end
 
 	table.sort(results, RankingSort)
@@ -512,15 +497,14 @@ end
 
 function Data.GetRanks()
 	local kills = Data.GetKills()
-	local currentIndex = Data.GetRank(kills)
+	local currentRank = Ranks.ForKills(kills)
 	local results = {}
-	for i, rankKills in ipairs(RANKS) do
+	for i, rank in ipairs(Ranks.GetAll()) do
 		results[i] = {
-			index = i,
-			kills = rankKills,
-			isReached = i <= currentIndex,
-			isCurrent = i == currentIndex,
-			remaining = math.max(0, rankKills - kills)
+			rank = rank,
+			isReached = kills >= rank.kills,
+			isCurrent = rank == currentRank,
+			remaining = math.max(0, rank.kills - kills)
 		}
 	end
 

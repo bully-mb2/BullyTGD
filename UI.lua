@@ -205,13 +205,13 @@ local function CreateRankHeader(panel)
 	nextRank:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
 
 	return function(summary)
-		rank:SetText(Display.RANK_NAMES[summary.rankIndex])
+		rank:SetText(summary.rank.name)
 		kills:SetText(GnomesKilledText(summary.kills))
-		if (summary.nextRankKills ~= nil) then
-			bar:SetMinMaxValues(0, summary.nextRankKills - summary.rankKills)
-			bar:SetValue(summary.kills - summary.rankKills)
-			barText:SetText(summary.kills .. " / " .. summary.nextRankKills)
-			nextRank:SetText("Next rank: " .. Display.RANK_NAMES[summary.rankIndex + 1] .. " at " .. summary.nextRankKills .. " kills")
+		if (summary.nextRank ~= nil) then
+			bar:SetMinMaxValues(0, summary.nextRank.kills - summary.rank.kills)
+			bar:SetValue(summary.kills - summary.rank.kills)
+			barText:SetText(summary.kills .. " / " .. summary.nextRank.kills)
+			nextRank:SetText("Next rank: " .. summary.nextRank.name .. " at " .. summary.nextRank.kills .. " kills")
 		else
 			bar:SetMinMaxValues(0, 1)
 			bar:SetValue(1)
@@ -252,7 +252,7 @@ local function BuildOverview(panel)
 		{title = "Rank", width = 160},
 		{title = "Updated", width = 66}
 	}, function(row)
-		return {Display.ColorMessage(Display.GetPlaceColor(row.position), row.position .. "."), ClassText(row.class, row.name), tostring(row.kills), Display.RANK_NAMES[row.rankIndex], FormatAge(row.lastUpdate)}
+		return {Display.ColorMessage(Display.GetPlaceColor(row.position), row.position .. "."), ClassText(row.class, row.name), tostring(row.kills), row.rank.name, FormatAge(row.lastUpdate)}
 	end)
 
 	local function Refresh()
@@ -297,14 +297,14 @@ local function BuildRanks(panel)
 		{title = "Kills", width = 60, justify = "RIGHT"},
 		{title = "Progress", width = 120}
 	}, function(row)
-		local name = Display.RANK_NAMES[row.index]
+		local name = row.rank.name
 		if (row.isCurrent) then
-			return {Display.ColorMessage(CURRENT_RANK_COLOR, name), tostring(row.kills), Display.ColorMessage(CURRENT_RANK_COLOR, "Your rank")}
+			return {Display.ColorMessage(CURRENT_RANK_COLOR, name), tostring(row.rank.kills), Display.ColorMessage(CURRENT_RANK_COLOR, "Your rank")}
 		elseif (row.isReached) then
-			return {name, tostring(row.kills), Display.ColorMessage(REACHED_RANK_COLOR, "Reached")}
+			return {name, tostring(row.rank.kills), Display.ColorMessage(REACHED_RANK_COLOR, "Reached")}
 		end
 
-		return {Display.ColorMessage(LOCKED_RANK_COLOR, name), tostring(row.kills), row.remaining .. " to go"}
+		return {Display.ColorMessage(LOCKED_RANK_COLOR, name), tostring(row.rank.kills), row.remaining .. " to go"}
 	end)
 
 	return function()
@@ -589,7 +589,7 @@ local function RefreshWindow()
 	end
 
 	local summary = Data.GetSummary()
-	window.subtitle:SetText(Display.RANK_NAMES[summary.rankIndex] .. ", " .. GnomesKilledText(summary.kills))
+	window.subtitle:SetText(summary.rank.name .. ", " .. GnomesKilledText(summary.kills))
 	tabs[selectedTab].Refresh()
 end
 
@@ -862,7 +862,7 @@ local function CreateMinimapButton()
 		local summary = Data.GetSummary()
 		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		GameTooltip:SetText("BullyTGD", 1, 1, 1)
-		GameTooltip:AddLine(GnomesKilledText(summary.kills) .. ", " .. Display.RANK_NAMES[summary.rankIndex])
+		GameTooltip:AddLine(GnomesKilledText(summary.kills) .. ", " .. summary.rank.name)
 		GameTooltip:AddLine("Left-click to open, right-click for settings, drag to move", 0.7, 0.7, 0.7, true)
 		GameTooltip:Show()
 	end)

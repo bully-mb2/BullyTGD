@@ -1,5 +1,5 @@
 local _, ns = ...
-local Options, Data, Guild, Debug, UI = ns.Options, ns.Data, ns.Guild, ns.Debug, ns.UI
+local Options, Data, Ranks, Guild, Debug, UI = ns.Options, ns.Data, ns.Ranks, ns.Guild, ns.Debug, ns.UI
 local Display = ns.Display
 
 local ADDON_PREFIX_COLOR = "FFD12525"
@@ -31,27 +31,11 @@ local CRINGE_ONELINERS = {
 	"Gnome Exsanguinated!"
 }
 
-local RANK_NAMES = {
-	"Novice Gnome Killer",
-	"Upstart Gnome Destroyer",
-	"Part-time Gnome Demolisher",
-	"Gnome Murdering Aspirant",
-	"Gnome Killing Cultist",
-	"Master Gnome Killer",
-	"Total Gnome Death Enjoyer",
-	"Gnome Eviscerating Machine",
-	"Gnomist, Destroyer of Gnomes",
-	"Gnome Murdering Messiah",
-	"Sick in the head"
-}
-
 local PLACE_COLORS = {
 	[1] = "FFD7D700",
 	[2] = "FF999999",
 	[3] = "FFCC9933"
 }
-
-Display.RANK_NAMES = RANK_NAMES
 
 local function ShouldShowPopup()
 	if (not Options.Get("popup")) then
@@ -146,7 +130,7 @@ local function FormatKill(killerName, killerClass, victimName, victimClass, leve
 	return CRINGE_ONELINERS[math.random(#CRINGE_ONELINERS)] .. " " .. KillPhrase(killerName, killerClass, victimName, victimClass, level) .. " (total: " .. total .. ")"
 end
 
-function Display.AnnounceKill(killer, victim, isFirstKill, lastRankIndex)
+function Display.AnnounceKill(killer, victim, isFirstKill, previousRank)
 	local killerName = killer.name or ns.UNKNOWN_NAME
 	local victimName = victim.name or ns.UNKNOWN_NAME
 	local message = FormatKill(killerName, killer.class, victimName, victim.class, victim.level, Data.GetKills())
@@ -156,13 +140,13 @@ function Display.AnnounceKill(killer, victim, isFirstKill, lastRankIndex)
 		TGDReport("First time kill!")
 	end
 
-	local rankIndex, _, nextRankKills = Data.GetRank(Data.GetKills())
-	if (rankIndex ~= lastRankIndex) then
-		local rankupMessage = "Rank up! Congratulations " .. RANK_NAMES[rankIndex]
+	local rank, nextRank = Ranks.ForKills(Data.GetKills())
+	if (rank ~= previousRank) then
+		local rankupMessage = "Rank up! Congratulations " .. rank.name
 		TGDReport(rankupMessage)
 		TGDPopup(rankupMessage)
-		if (nextRankKills ~= nil) then
-			TGDReport("Next rank at " .. nextRankKills .. " kills")
+		if (nextRank ~= nil) then
+			TGDReport("Next rank at " .. nextRank.kills .. " kills")
 		end
 	end
 end
@@ -225,7 +209,7 @@ local function Slash_BullyTGD_Hiscore_Display()
 	TGDPrint("Top " .. count .. " entries")
 	for i = 1, count do
 		local result = results[i]
-		print(ColorMessage(Display.GetPlaceColor(i), "#" .. i) .. ": " .. ClassText(result.class, result.name) .. " killed " .. result.kills .. " gnomes (rank: " .. RANK_NAMES[result.rankIndex] .. ")")
+		print(ColorMessage(Display.GetPlaceColor(i), "#" .. i) .. ": " .. ClassText(result.class, result.name) .. " killed " .. result.kills .. " gnomes (rank: " .. result.rank.name .. ")")
 	end
 end
 
@@ -284,8 +268,8 @@ local function Slash_BullyTGD_Migrate()
 		return
 	end
 
-	local rankIndex = Data.GetRank(Data.GetKills())
-	TGDPrint("Moved " .. kills .. " kills from an older version to this character. You now have " .. Data.GetKills() .. " kills, rank " .. RANK_NAMES[rankIndex])
+	local rank = Ranks.ForKills(Data.GetKills())
+	TGDPrint("Moved " .. kills .. " kills from an older version to this character. You now have " .. Data.GetKills() .. " kills, rank " .. rank.name)
 end
 
 local TGD_SLASH_COMMANDS = {
@@ -315,10 +299,10 @@ local function Slash_BullyTGD_Help()
 		print("You have killed a total of " .. Data.GetKills() .. " gnomes")
 	end
 
-	local rankIndex, _, nextRankKills = Data.GetRank(Data.GetKills())
-	print("Current rank: " .. RANK_NAMES[rankIndex])
-	if (nextRankKills ~= nil) then
-		print("Next rank at " .. nextRankKills .. " kills")
+	local rank, nextRank = Ranks.ForKills(Data.GetKills())
+	print("Current rank: " .. rank.name)
+	if (nextRank ~= nil) then
+		print("Next rank at " .. nextRank.kills .. " kills")
 	else
 		print("You have reached the highest rank")
 	end

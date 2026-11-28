@@ -1,13 +1,14 @@
 local ADDON_NAME, ns = ...
 
 ns.Options = {}
+ns.Ranks = {}
 ns.Data = {}
 ns.Guild = {}
 ns.Display = {}
 ns.Debug = {}
 ns.UI = {}
 
-local Data, Display, Debug, UI = ns.Data, ns.Display, ns.Debug, ns.UI
+local Data, Ranks, Display, Debug, UI = ns.Data, ns.Ranks, ns.Display, ns.Debug, ns.UI
 
 -- Constants
 local ADDON_PREFIX = "[TGD]"
@@ -171,13 +172,13 @@ local function OnPartyKill(killerGUID, victimGUID)
 
 	local killer = ResolvePlayer(killerGUID)
 	local isFirstKill = not Data.HasKilled(victimGUID)
-	local lastRankIndex = Data.GetRank(Data.GetKills())
+	local previousRank = Ranks.ForKills(Data.GetKills())
 	Data.CachePlayer(killerGUID, killer.name, killer.class, killer.realm)
 	Data.CachePlayer(victimGUID, victim.name, victim.class, victim.realm)
 	Data.LogKill(killerGUID, victimGUID, victim.level)
 	Debug.Print("counted", "total " .. Data.GetKills())
 	ns.Notify("kills")
-	Display.AnnounceKill(killer, victim, isFirstKill, lastRankIndex)
+	Display.AnnounceKill(killer, victim, isFirstKill, previousRank)
 end
 
 local function OnPartyKillEvent(...)
