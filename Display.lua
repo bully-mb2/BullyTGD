@@ -45,15 +45,13 @@ local RANK_NAMES = {
 	"Sick in the head"
 }
 
-local SCOREBOARD_RANK_DEFAULT_COLOR = "FFFFFFFF"
-local SCOREBOARD_RANK_COLORS = {
+local PLACE_COLORS = {
 	[1] = "FFD7D700",
 	[2] = "FF999999",
 	[3] = "FFCC9933"
 }
 
 Display.RANK_NAMES = RANK_NAMES
-Display.SCOREBOARD_RANK_COLORS = SCOREBOARD_RANK_COLORS
 
 local function ShouldShowPopup()
 	if (not Options.Get("popup")) then
@@ -74,7 +72,7 @@ end
 
 local ColorMessage = Display.ColorMessage
 
-function Display.GetClassHexColor(class)
+local function GetClassHexColor(class)
 	if (class == nil) then
 		return DEFAULT_COLOR
 	end
@@ -83,7 +81,34 @@ function Display.GetClassHexColor(class)
 	return hexColor or DEFAULT_COLOR
 end
 
-local GetClassHexColor = Display.GetClassHexColor
+function Display.ClassText(class, text)
+	return ColorMessage(GetClassHexColor(class), text)
+end
+
+local ClassText = Display.ClassText
+
+function Display.GetPlaceColor(position)
+	return PLACE_COLORS[position] or DEFAULT_COLOR
+end
+
+function Display.LevelText(level)
+	if (type(level) == "number" and level > 0) then
+		return tostring(level)
+	end
+
+	return ""
+end
+
+function Display.LevelSuffix(level)
+	local text = Display.LevelText(level)
+	if (text == "") then
+		return ""
+	end
+
+	return " (" .. text .. ")"
+end
+
+local LevelSuffix = Display.LevelSuffix
 
 function Display.Print(message)
 	print(ColorMessage(ADDON_PREFIX_COLOR, ns.ADDON_PREFIX .. " " .. message))
@@ -113,13 +138,12 @@ local function TGDPrintOption(option)
 	end
 end
 
-local function FormatKill(killerName, killerClass, victimName, victimClass, level, total)
-	local message = CRINGE_ONELINERS[math.random(#CRINGE_ONELINERS)] .. " " .. ColorMessage(GetClassHexColor(killerClass), killerName) .. " killed " .. ColorMessage(GetClassHexColor(victimClass), victimName)
-	if (type(level) == "number" and level > 0) then
-		message = message .. " (" .. level .. ")"
-	end
+local function KillPhrase(killerName, killerClass, victimName, victimClass, level)
+	return ClassText(killerClass, killerName) .. " killed " .. ClassText(victimClass, victimName) .. LevelSuffix(level)
+end
 
-	return message .. " (total: " .. total .. ")"
+local function FormatKill(killerName, killerClass, victimName, victimClass, level, total)
+	return CRINGE_ONELINERS[math.random(#CRINGE_ONELINERS)] .. " " .. KillPhrase(killerName, killerClass, victimName, victimClass, level) .. " (total: " .. total .. ")"
 end
 
 function Display.AnnounceKill(killer, victim, isFirstKill, lastRankIndex)
@@ -166,7 +190,7 @@ local function Slash_BullyTGD_Top()
 	TGDPrint("Top " .. count .. " Gnomes killed")
 	for i = 1, count do
 		local result = results[i]
-		local name = ColorMessage(GetClassHexColor(result.class), result.name)
+		local name = ClassText(result.class, result.name)
 		if (result.kills > 1) then
 			print(i .. ": " .. name .. " killed " .. result.kills .. " times")
 		else
@@ -186,13 +210,7 @@ local function Slash_BullyTGD_Log()
 	TGDPrint("Last " .. count .. " entries")
 	for i = 1, count do
 		local entry = entries[i]
-		local level = entry.level
-		local message = "[" .. date("%d/%m/%y %H:%M:%S", entry.time) .. "] " .. ColorMessage(GetClassHexColor(entry.killerClass), entry.killerName) .. " killed " .. ColorMessage(GetClassHexColor(entry.victimClass), entry.victimName)
-		if (type(level) == "number" and level > 0) then
-			message = message .. " (" .. level .. ")"
-		end
-
-		print(message)
+		print("[" .. date("%d/%m/%y %H:%M:%S", entry.time) .. "] " .. KillPhrase(entry.killerName, entry.killerClass, entry.victimName, entry.victimClass, entry.level))
 	end
 end
 
@@ -207,8 +225,7 @@ local function Slash_BullyTGD_Hiscore_Display()
 	TGDPrint("Top " .. count .. " entries")
 	for i = 1, count do
 		local result = results[i]
-		local rankColor = SCOREBOARD_RANK_COLORS[i] or SCOREBOARD_RANK_DEFAULT_COLOR
-		print(ColorMessage(rankColor, "#" .. i) .. ": " .. ColorMessage(GetClassHexColor(result.class), result.name) .. " killed " .. result.kills .. " gnomes (rank: " .. RANK_NAMES[result.rankIndex] .. ")")
+		print(ColorMessage(Display.GetPlaceColor(i), "#" .. i) .. ": " .. ClassText(result.class, result.name) .. " killed " .. result.kills .. " gnomes (rank: " .. RANK_NAMES[result.rankIndex] .. ")")
 	end
 end
 
@@ -260,10 +277,6 @@ function Display.RunTest()
 	end
 end
 
-local function Slash_BullyTGD_Debug()
-	Options.Set("debug", not Options.Get("debug"))
-end
-
 local function Slash_BullyTGD_Migrate()
 	local kills = Data.ClaimOldKills()
 	if (kills == nil) then
@@ -282,7 +295,6 @@ local TGD_SLASH_COMMANDS = {
 	["hiscore"] = Slash_BullyTGD_Hiscore,
 	["options"] = function() UI.OpenSettings() end,
 	["test"] = Display.RunTest,
-	["debug"] = Slash_BullyTGD_Debug,
 	["debug clear"] = function() Debug.ClearLog() end,
 	["migrate"] = Slash_BullyTGD_Migrate
 }
@@ -292,6 +304,8 @@ for _, option in ipairs(Options.OPTIONS) do
 		Slash_BullyTGD_ToggleOption(option)
 	end
 end
+
+TGD_SLASH_COMMANDS["debug"] = TGD_SLASH_COMMANDS["opt debug"]
 
 local function Slash_BullyTGD_Help()
 	TGDPrint("BullyTGD v" .. ns.ADDON_VERSION)
@@ -329,7 +343,12 @@ local function Slash_BullyTGD_Help()
 		print("    /tgd migrate - Move the " .. (tonumber(unclaimed.kills) or 0) .. " kills from an older version to this character")
 	end
 
-	print("    /tgd debug [" .. TGDPrintOption(Options.Get("debug")) .. "] - Print the kill events the game sends and save the ones for players, for troubleshooting. Stays on until you turn it off")
+	for _, option in ipairs(Options.OPTIONS) do
+		if (option.troubleshooting) then
+			print("    /tgd " .. option.key .. " [" .. TGDPrintOption(Options.Get(option.key)) .. "] - " .. option.help)
+		end
+	end
+
 	print("    /tgd debug clear - Delete the saved debug lines")
 end
 
@@ -342,7 +361,7 @@ local function Slash_BullyTGD(message)
 	end
 
 	local command = strtrim(message or ""):lower():gsub("%s+", " ")
-	if (command == "" and UI.ToggleWindow ~= nil) then
+	if (command == "") then
 		UI.ToggleWindow()
 		return
 	end

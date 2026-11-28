@@ -44,7 +44,7 @@ local OPTIONS = {
 		default = false,
 		label = "Debug mode",
 		tooltip = "Print the kill events the game sends, and save the ones for players so they can be read from the saved variables after a /reload. Mob kills are only printed. Stays on until you turn it off. The same as /tgd debug.",
-		help = "Toggle debug mode",
+		help = "Print the kill events the game sends and save the ones for players, for troubleshooting. Stays on until you turn it off",
 		troubleshooting = true
 	}
 }

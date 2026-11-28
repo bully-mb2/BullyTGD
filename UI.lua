@@ -15,7 +15,6 @@ local ROW_HEIGHT = 20
 local MINIMAP_BUTTON_NAME = "BullyTGDMinimapButton"
 local DEFAULT_MINIMAP_ANGLE = 225
 local MINIMAP_RADIUS_PADDING = 5
-local DEFAULT_COLOR = "FFFFFFFF"
 local CURRENT_RANK_COLOR = "FFFFD100"
 local REACHED_RANK_COLOR = "FF40C040"
 local LOCKED_RANK_COLOR = "FF909090"
@@ -25,9 +24,7 @@ local tabs = {}
 local selectedTab = 1
 local minimapButton = nil
 
-local function ClassText(class, text)
-	return Display.ColorMessage(Display.GetClassHexColor(class), text)
-end
+local ClassText = Display.ClassText
 
 local function GnomesKilledText(kills)
 	if (kills == 1) then
@@ -35,14 +32,6 @@ local function GnomesKilledText(kills)
 	end
 
 	return kills .. " gnomes killed"
-end
-
-local function FormatLevel(level)
-	if (type(level) == "number" and level > 0) then
-		return tostring(level)
-	end
-
-	return ""
 end
 
 local function IsTimestamp(value)
@@ -263,8 +252,7 @@ local function BuildOverview(panel)
 		{title = "Rank", width = 160},
 		{title = "Updated", width = 66}
 	}, function(row)
-		local medal = Display.SCOREBOARD_RANK_COLORS[row.position] or DEFAULT_COLOR
-		return {Display.ColorMessage(medal, row.position .. "."), ClassText(row.class, row.name), tostring(row.kills), Display.RANK_NAMES[row.rankIndex], FormatAge(row.lastUpdate)}
+		return {Display.ColorMessage(Display.GetPlaceColor(row.position), row.position .. "."), ClassText(row.class, row.name), tostring(row.kills), Display.RANK_NAMES[row.rankIndex], FormatAge(row.lastUpdate)}
 	end)
 
 	local function Refresh()
@@ -328,12 +316,7 @@ local function BuildRanks(panel)
 		if (kill == nil) then
 			last:SetText("No gnomes killed yet!")
 		else
-			local level = FormatLevel(kill.level)
-			if (level ~= "") then
-				level = " (" .. level .. ")"
-			end
-
-			last:SetText("Last kill: " .. ClassText(kill.victimClass, kill.victimName) .. level .. " by " .. ClassText(kill.killerClass, kill.killerName) .. ", " .. FormatAge(kill.time))
+			last:SetText("Last kill: " .. ClassText(kill.victimClass, kill.victimName) .. Display.LevelSuffix(kill.level) .. " by " .. ClassText(kill.killerClass, kill.killerName) .. ", " .. FormatAge(kill.time))
 		end
 	end
 end
@@ -359,7 +342,7 @@ local function BuildLog(panel)
 		{title = "Gnome", width = 130},
 		{title = "Level", width = 40, justify = "RIGHT"}
 	}, function(row)
-		return {FormatDate(row.time), ClassText(row.killerClass, row.killerName), ClassText(row.victimClass, row.victimName), FormatLevel(row.level)}
+		return {FormatDate(row.time), ClassText(row.killerClass, row.killerName), ClassText(row.victimClass, row.victimName), Display.LevelText(row.level)}
 	end)
 
 	return function()
@@ -372,11 +355,6 @@ local function BuildOptions(panel)
 	heading:SetPoint("TOPLEFT", 12, -12)
 	heading:SetText("Options")
 
-	local labels = {}
-	for _, option in ipairs(Options.OPTIONS) do
-		labels[option.key] = option.label
-	end
-
 	local checks = {}
 	local function AddOptionCheck(option, index, y)
 		local x = option.parent and 36 or 12
@@ -388,7 +366,7 @@ local function BuildOptions(panel)
 		check:SetScript("OnEnter", function(self)
 			local text = option.tooltip
 			if (not self:IsEnabled()) then
-				text = text .. " Turn on " .. labels[option.parent] .. " to change this."
+				text = text .. " Turn on " .. Options.OPTIONS_BY_KEY[option.parent].label .. " to change this."
 			end
 
 			ShowTooltip(self, option.label, text)
@@ -639,22 +617,22 @@ function SelectTab(index)
 	OnTabShown()
 end
 
+local function Clamp(value, low, high)
+	return math.max(low, math.min(high, value))
+end
+
 local function SavedSize()
 	local size = WindowState().size
 	if (type(size) ~= "table" or type(size[1]) ~= "number" or type(size[2]) ~= "number") then
 		return WINDOW_WIDTH, WINDOW_HEIGHT
 	end
 
-	return math.max(MIN_WINDOW_WIDTH, math.min(MAX_WINDOW_WIDTH, size[1])), math.max(MIN_WINDOW_HEIGHT, math.min(MAX_WINDOW_HEIGHT, size[2]))
+	return Clamp(size[1], MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH), Clamp(size[2], MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT)
 end
 
 local function SavePosition(frame)
 	local point, _, relativePoint, x, y = frame:GetPoint()
 	WindowState().point = {point, relativePoint, x, y}
-end
-
-local function Clamp(value, low, high)
-	return math.max(low, math.min(high, value))
 end
 
 local function CreateResizeGrip(frame)
@@ -692,8 +670,8 @@ local function CreateResizeGrip(frame)
 		end
 
 		local x, y = Cursor()
-		local maxWidth = math.max(MIN_WINDOW_WIDTH, math.min(MAX_WINDOW_WIDTH, UIParent:GetRight() - start.left))
-		local maxHeight = math.max(MIN_WINDOW_HEIGHT, math.min(MAX_WINDOW_HEIGHT, start.top - UIParent:GetBottom()))
+		local maxWidth = Clamp(UIParent:GetRight() - start.left, MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH)
+		local maxHeight = Clamp(start.top - UIParent:GetBottom(), MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT)
 		frame:SetSize(Clamp(start.width + x - start.x, MIN_WINDOW_WIDTH, maxWidth), Clamp(start.height + start.y - y, MIN_WINDOW_HEIGHT, maxHeight))
 	end
 
@@ -772,14 +750,7 @@ local function CreateWindow()
 	frame:SetScript("OnShow", OnTabShown)
 	window = frame
 
-	local index = 1
-	for i, definition in ipairs(TABS) do
-		if (definition.key == WindowState().tab) then
-			index = i
-		end
-	end
-
-	SelectTab(index)
+	SelectTab(TabIndex(WindowState().tab) or 1)
 end
 
 function UI.ToggleWindow()

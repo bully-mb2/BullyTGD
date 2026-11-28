@@ -248,7 +248,6 @@ local function MigrateData(data, migrations, label, contentKeys, unversioned)
 		local step = migrations[version + 1]
 		local notes = step ~= nil and step(data) or {}
 		version = version + 1
-		data.version = version
 		changed = true
 		AddDataNote(label .. " v" .. (version - 1) .. " -> v" .. version, true)
 		for _, note in ipairs(notes) do
@@ -424,6 +423,19 @@ local function LogSort(a, b)
 	return a.position > b.position
 end
 
+local function KillRow(entry)
+	local killer = Data.GetCachedPlayer(entry[2])
+	local victim = Data.GetCachedPlayer(entry[3])
+	return {
+		time = entry[1],
+		killerName = killer.name,
+		killerClass = killer.class,
+		victimName = victim.name,
+		victimClass = victim.class,
+		level = entry[4]
+	}
+end
+
 function Data.GetSummary()
 	local kills = Data.GetKills()
 	local rankIndex, rankKills, nextRankKills = Data.GetRank(kills)
@@ -450,16 +462,7 @@ function Data.GetSummary()
 	}
 
 	if (latest ~= nil) then
-		local killer = Data.GetCachedPlayer(latest[2])
-		local victim = Data.GetCachedPlayer(latest[3])
-		summary.lastKill = {
-			time = latest[1],
-			killerName = killer.name,
-			killerClass = killer.class,
-			victimName = victim.name,
-			victimClass = victim.class,
-			level = latest[4]
-		}
+		summary.lastKill = KillRow(latest)
 	end
 
 	return summary
@@ -490,17 +493,7 @@ function Data.GetLogEntries()
 	table.sort(entries, LogSort)
 	local results = {}
 	for i, item in ipairs(entries) do
-		local entry = item.entry
-		local killer = Data.GetCachedPlayer(entry[2])
-		local victim = Data.GetCachedPlayer(entry[3])
-		results[i] = {
-			time = entry[1],
-			killerName = killer.name,
-			killerClass = killer.class,
-			victimName = victim.name,
-			victimClass = victim.class,
-			level = entry[4]
-		}
+		results[i] = KillRow(item.entry)
 	end
 
 	return results
