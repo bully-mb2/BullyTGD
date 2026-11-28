@@ -54,18 +54,6 @@ local RANKS = {
 	{kills = 10000, name = "Sick in the head"}
 }
 
-local CLASSES = {
-	WARRIOR = true,
-	PALADIN = true,
-	HUNTER = true,
-	ROGUE = true,
-	PRIEST = true,
-	SHAMAN = true,
-	MAGE = true,
-	WARLOCK = true,
-	DRUID = true
-}
-
 local SCOREBOARD_RANK_DEFAULT_COLOR = "FFFFFFFF"
 local SCOREBOARD_RANK_COLORS = {
 	[1] = "FFD7D700",
@@ -487,7 +475,7 @@ local function OnScoreboardUpdate(data, sender)
 	end
 
 	local killsText, class = strsplit(",", data)
-	if (not killsText:match("^%d+$") or #killsText > MAX_SCOREBOARD_KILL_DIGITS or not CLASSES[class]) then
+	if (not killsText:match("^%d+$") or #killsText > MAX_SCOREBOARD_KILL_DIGITS or not RAID_CLASS_COLORS[class]) then
 		return
 	end
 
