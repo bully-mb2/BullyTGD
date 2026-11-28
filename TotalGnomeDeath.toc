@@ -1,0 +1,10 @@
+## Interface: 11507
+## Title: Total Gnome Death
+## Notes: Track Gnome kills across characters and within parties
+## Author: ABully
+## Version: 1.2.1
+## RequiredDeps:
+## SavedVariables: TotalGnomeDeathDB
+## SavedVariablesPerCharacter: TotalGnomeDeathCharacterDB
+
+TotalGnomeDeath.lua
