@@ -42,8 +42,9 @@ local function OnScoreboardUpdate(data, sender)
 	end
 
 	local name = strsplit("-", sender)
-	Data.SetScoreboardEntry(sender, name, class, tonumber(killsText))
-	ns.Notify("scoreboard")
+	if (Data.SetScoreboardEntry(sender, name, class, tonumber(killsText))) then
+		ns.Notify("scoreboard")
+	end
 end
 
 local function RequestScoreboardUpdate()

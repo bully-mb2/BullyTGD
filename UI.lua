@@ -951,6 +951,7 @@ function UI.RegisterSettingsPanel()
 		local setting = Settings.RegisterAddOnSetting(category, "BullyTGD_" .. option.key, option.key, BullyTGDDB.options, type(option.default), option.label, option.default)
 		if (setting.SetValueChangedCallback ~= nil) then
 			setting:SetValueChangedCallback(Options.OnChanged)
+			Options.BindSetting(option.key, setting)
 		end
 
 		local initializer = Settings.CreateCheckbox(category, setting, option.tooltip)
@@ -961,8 +962,6 @@ function UI.RegisterSettingsPanel()
 				return Options.Get(option.parent) and true or false
 			end)
 		end
-
-		Options.BindSetting(option.key, setting)
 	end
 
 	Settings.RegisterAddOnCategory(category)

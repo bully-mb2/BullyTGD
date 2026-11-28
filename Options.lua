@@ -73,10 +73,10 @@ function Options.Set(key, value)
 	local setting = optionSettings[key]
 	if (setting ~= nil) then
 		setting:SetValue(value)
-	else
-		BullyTGDDB.options[key] = value
+		return
 	end
 
+	BullyTGDDB.options[key] = value
 	Options.OnChanged()
 end
 

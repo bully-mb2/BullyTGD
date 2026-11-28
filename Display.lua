@@ -91,6 +91,12 @@ end
 
 local TGDPrint = Display.Print
 
+local function TGDReport(message)
+	if (Options.Get("report")) then
+		TGDPrint(message)
+	end
+end
+
 local function TGDPopup(message)
 	if (not ShouldShowPopup() or RaidNotice_AddMessage == nil or RaidWarningFrame == nil) then
 		return
@@ -117,26 +123,22 @@ local function FormatKill(killerName, killerClass, victimName, victimClass, leve
 end
 
 function Display.AnnounceKill(killer, victim, isFirstKill, lastRankIndex)
-	if (not Options.Get("report")) then
-		return
-	end
-
 	local killerName = killer.name or ns.UNKNOWN_NAME
 	local victimName = victim.name or ns.UNKNOWN_NAME
 	local message = FormatKill(killerName, killer.class, victimName, victim.class, victim.level, Data.GetKills())
-	TGDPrint(message)
+	TGDReport(message)
 	TGDPopup(message)
 	if (isFirstKill) then
-		TGDPrint("First time kill!")
+		TGDReport("First time kill!")
 	end
 
 	local rankIndex, _, nextRankKills = Data.GetRank(Data.GetKills())
 	if (rankIndex ~= lastRankIndex) then
 		local rankupMessage = "Rank up! Congratulations " .. RANK_NAMES[rankIndex]
-		TGDPrint(rankupMessage)
+		TGDReport(rankupMessage)
 		TGDPopup(rankupMessage)
 		if (nextRankKills ~= nil) then
-			TGDPrint("Next rank at " .. nextRankKills .. " kills")
+			TGDReport("Next rank at " .. nextRankKills .. " kills")
 		end
 	end
 end

@@ -170,7 +170,7 @@ local function OnPartyKill(killerGUID, victimGUID)
 	end
 
 	local killer = ResolvePlayer(killerGUID)
-	local isFirstKill = not Data.IsCachedPlayer(victimGUID)
+	local isFirstKill = not Data.HasKilled(victimGUID)
 	local lastRankIndex = Data.GetRank(Data.GetKills())
 	Data.CachePlayer(killerGUID, killer.name, killer.class, killer.realm)
 	Data.CachePlayer(victimGUID, victim.name, victim.class, victim.realm)
