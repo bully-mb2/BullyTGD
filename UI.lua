@@ -1,29 +1,20 @@
--- The BullyTGD window and minimap button. The data, the options and the
--- chat commands live in BullyTGD.lua, shared through the addon's private
--- table. Everything shown here is saved data that has already been checked for
--- secret values, and nothing here is a protected frame, so it works in combat.
 local _, ns = ...
 
 local WINDOW_NAME = "BullyTGDFrame"
 local WINDOW_WIDTH = 640
 local WINDOW_HEIGHT = 440
--- The list columns have fixed widths, so the window can grow but not get
--- narrower than they need. 380 high still fits the Options tab.
 local MIN_WINDOW_WIDTH = WINDOW_WIDTH
 local MIN_WINDOW_HEIGHT = 380
 local MAX_WINDOW_WIDTH = 1200
 local MAX_WINDOW_HEIGHT = 900
--- The chat window's resize grip
 local RESIZE_TEXTURE = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-"
 local TAB_WIDTH = 150
 local TAB_HEIGHT = 26
 local ROW_HEIGHT = 20
 local MINIMAP_BUTTON_NAME = "BullyTGDMinimapButton"
 local DEFAULT_MINIMAP_ANGLE = 225
--- How far outside the minimap's edge the button sits, as LibDBIcon does
 local MINIMAP_RADIUS_PADDING = 5
 local DEFAULT_COLOR = "FFFFFFFF"
--- The rank list: your rank in gold, ranks you passed in green, the rest grey
 local CURRENT_RANK_COLOR = "FFFFD100"
 local REACHED_RANK_COLOR = "FF40C040"
 local LOCKED_RANK_COLOR = "FF909090"
@@ -33,7 +24,6 @@ local tabs = {}
 local selectedTab = 1
 local minimapButton = nil
 
--- Helpers
 local function ClassText(class, text)
 	return ns.ColorMessage(ns.GetClassHexColor(class), text)
 end
@@ -54,8 +44,6 @@ local function FormatLevel(level)
 	return ""
 end
 
--- A time date() can show. Saved data from old or broken versions can hold
--- anything, and date() gives nil for numbers far out of range.
 local function IsTimestamp(value)
 	return type(value) == "number" and value > 0 and value < 4102444800
 end
@@ -97,8 +85,6 @@ local function CreateText(parent, fontObject, justify, layer)
 	return text
 end
 
--- A checkbox at the size BugSack uses on Forever, labelled with the template's
--- own text so clicking the label toggles it too
 local function CreateCheck(parent, name, labelText, x, y)
 	local check = CreateFrame("CheckButton", name, parent, "UICheckButtonTemplate")
 	check:SetSize(26, 26)
@@ -135,8 +121,6 @@ local function WindowState()
 	return BullyTGDDB.window
 end
 
--- A scrolling list with column headings, in the game's own scroll box.
--- columns: {title, width, justify}. format(row) returns one string per column.
 local function CreateList(parent, columns, format)
 	local x = 6
 	for _, column in ipairs(columns) do
@@ -156,7 +140,6 @@ local function CreateList(parent, columns, format)
 	scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 4, 0)
 	scrollBar:SetHideIfUnscrollable(true)
 
-	-- The scroll box reuses row frames, so the cells are made once per frame
 	local function InitializeRow(row, data)
 		if (row.cells == nil) then
 			row.cells = {}
@@ -208,14 +191,8 @@ local function NumberRows(rows)
 	return rows
 end
 
--- Tabs. Each Build makes its panel's contents once and returns its Refresh.
-
--- Your rank, kill count and progress bar, at the top of the Overview and Ranks
--- tabs. It takes the top 76 pixels of the panel. Returns its Refresh.
 local function CreateRankHeader(panel)
 	local rank = CreateText(panel, "GameFontNormalLarge")
-	-- Right edges use TOPRIGHT at the same height as TOPLEFT. A RIGHT point would
-	-- also pin the middle to the panel's middle and stretch the text down there.
 	rank:SetPoint("TOPLEFT", 16, -14)
 	rank:SetPoint("TOPRIGHT", -150, -14)
 
@@ -231,7 +208,6 @@ local function CreateRankHeader(panel)
 	local barBackground = bar:CreateTexture(nil, "BACKGROUND")
 	barBackground:SetAllPoints()
 	barBackground:SetColorTexture(0, 0, 0, 0.5)
-	-- OVERLAY, so the bar's fill can't draw over its text
 	local barText = CreateText(bar, "GameFontHighlightSmall", "CENTER", "OVERLAY")
 	barText:SetPoint("CENTER")
 
@@ -255,8 +231,6 @@ local function CreateRankHeader(panel)
 	end
 end
 
--- The front page: your rank and progress, then the guild scoreboard. Opening
--- it asks guildmates for their counts (see TABS), at most every 30 seconds.
 local function BuildOverview(panel)
 	local RefreshHeader = CreateRankHeader(panel)
 
@@ -272,7 +246,6 @@ local function BuildOverview(panel)
 	refresh:SetSize(96, 22)
 	refresh:SetPoint("TOPRIGHT", -6, -94)
 	refresh:SetText("Refresh")
-	-- The tooltip also shows while the button is greyed out, to say why
 	refresh:SetMotionScriptsWhileDisabled(true)
 	refresh:SetScript("OnEnter", function(self)
 		ShowTooltip(self, "Refresh", "Ask guildmates who run BullyTGD or Total Gnome Death for their counts. This page also asks when you open it. At most once every " .. ns.SCOREBOARD_REFRESH_SECONDS .. " seconds.")
@@ -286,7 +259,6 @@ local function BuildOverview(panel)
 		{title = "#", width = 26, justify = "RIGHT"},
 		{title = "Player", width = 110},
 		{title = "Gnomes", width = 50, justify = "RIGHT"},
-		-- Wide enough for "Gnomist, Destroyer of Gnomes"
 		{title = "Rank", width = 160},
 		{title = "Updated", width = 66}
 	}, function(row)
@@ -318,21 +290,16 @@ local function BuildOverview(panel)
 	return Refresh
 end
 
--- Your rank in detail, and every rank there is
 local function BuildRanks(panel)
 	local RefreshHeader = CreateRankHeader(panel)
 
 	local unique = CreateText(panel, "GameFontHighlight")
 	unique:SetPoint("TOPLEFT", 16, -82)
 
-	-- Both edges on the panel, so a long line is cut at its right edge
 	local last = CreateText(panel, "GameFontHighlight")
 	last:SetPoint("TOPLEFT", 16, -98)
 	last:SetPoint("TOPRIGHT", -16, -98)
 
-	-- Room for all 11 ranks without scrolling at the default window height: the
-	-- panel is 366 high, and the list needs 24 for its headings, 220 for the
-	-- rows and 4 below them
 	local holder = CreateFrame("Frame", nil, panel)
 	holder:SetPoint("TOPLEFT", 0, -116)
 	holder:SetPoint("BOTTOMRIGHT")
@@ -410,14 +377,11 @@ local function BuildOptions(panel)
 
 	local checks = {}
 	local function AddOptionCheck(option, index, y)
-		-- A sub-option sits indented under its parent and is greyed out while the
-		-- parent is off, as on the settings page
 		local x = option.parent and 36 or 12
 		local check = CreateCheck(panel, WINDOW_NAME .. "Option" .. index, option.label, x, y)
 		check:SetScript("OnClick", function(self)
 			ns.SetOption(option.key, self:GetChecked() and true or false)
 		end)
-		-- The tooltip also shows while the box is greyed out, to say why
 		check:SetMotionScriptsWhileDisabled(true)
 		check:SetScript("OnEnter", function(self)
 			local text = option.tooltip
@@ -431,7 +395,6 @@ local function BuildOptions(panel)
 		checks[option.key] = {check = check, parent = option.parent}
 	end
 
-	-- Troubleshooting options, such as debug mode, get their own section below
 	local troubleshootingOptions = {}
 	local y = -36
 	for i, option in ipairs(ns.OPTIONS) do
@@ -512,8 +475,6 @@ local function DataVersionText(stats)
 	return "account v" .. tostring(stats.accountVersion) .. ", this character v" .. tostring(stats.characterVersion) .. ", the latest is v" .. stats.latestVersion
 end
 
--- The saved data in numbers, and the migration log. Only shown while debug
--- mode is on, see TABS.
 local function BuildData(panel)
 	local heading = CreateText(panel, "GameFontNormalLarge")
 	heading:SetPoint("TOPLEFT", 12, -12)
@@ -573,11 +534,8 @@ local function BuildData(panel)
 	end
 end
 
--- onShow runs when the window opens on that tab and when the tab is picked.
--- debugOnly tabs only show while debug mode is on.
 local TABS = {
 	{key = "overview", label = "Overview", build = BuildOverview, onShow = function()
-		-- Does nothing outside a guild or under 30 seconds after the last ask
 		ns.RequestScoreboard()
 	end},
 	{key = "top", label = "Top gnomes", build = BuildTop},
@@ -597,8 +555,6 @@ local function TabIndex(key)
 	return nil
 end
 
--- A text button for the tab column, with a highlight and a selected marker made
--- from plain colour textures, so it needs no art that Forever might lack.
 local function CreateTabButton(parent, index, label)
 	local button = CreateFrame("Button", WINDOW_NAME .. "Tab" .. index, parent)
 	button:SetSize(TAB_WIDTH - 12, TAB_HEIGHT)
@@ -640,8 +596,6 @@ local function RefreshWindow()
 		return
 	end
 
-	-- Debug-only tabs come and go with debug mode. One that was open moves to
-	-- Options, where debug mode is turned back on.
 	local debugOn = ns.GetOption("debug") and true or false
 	for i, tab in ipairs(tabs) do
 		if (TABS[i].debugOnly) then
@@ -650,7 +604,6 @@ local function RefreshWindow()
 	end
 
 	if (TABS[selectedTab].debugOnly and not debugOn) then
-		-- Refreshes the window again on the new tab
 		SelectTab(TabIndex("options"))
 		return
 	end
@@ -660,7 +613,6 @@ local function RefreshWindow()
 	tabs[selectedTab].Refresh()
 end
 
--- When the window opens and when a tab is picked
 local function OnTabShown()
 	if (window == nil or not window:IsShown()) then
 		return
@@ -685,7 +637,6 @@ function SelectTab(index)
 	OnTabShown()
 end
 
--- The saved size, kept within the limits in case they changed since
 local function SavedSize()
 	local size = WindowState().size
 	if (type(size) ~= "table" or type(size[1]) ~= "number" or type(size[2]) ~= "number") then
@@ -704,25 +655,17 @@ local function Clamp(value, low, high)
 	return math.max(low, math.min(high, value))
 end
 
--- The grip in the bottom right corner that resizes the window. It sizes the
--- window itself instead of using StartSizing, which made the window jump
--- bigger at every click. The size changes by exactly how far the mouse moved
--- since the button went down, so a click without moving changes nothing.
 local function CreateResizeGrip(frame)
 	local grip = CreateFrame("Button", WINDOW_NAME .. "Resize", frame)
 	grip:SetSize(16, 16)
 	grip:SetPoint("BOTTOMRIGHT", -2, 2)
-	-- Above the lists, so a scroll bar next to the corner can't take its clicks
 	grip:SetFrameLevel(frame:GetFrameLevel() + 10)
 	grip:SetNormalTexture(RESIZE_TEXTURE .. "Up")
 	grip:SetHighlightTexture(RESIZE_TEXTURE .. "Highlight")
 	grip:SetPushedTexture(RESIZE_TEXTURE .. "Down")
 
-	-- Where the mouse and the window were when the button went down, nil
-	-- while not sizing
 	local start
 
-	-- The mouse position in the window's own units
 	local function Cursor()
 		local x, y = GetCursorPosition()
 		local scale = frame:GetEffectiveScale()
@@ -736,20 +679,17 @@ local function CreateResizeGrip(frame)
 
 		start = nil
 		grip:SetScript("OnUpdate", nil)
-		-- Sizing pins the window by its top left corner, so its place is saved again too
 		SavePosition(frame)
 		WindowState().size = {math.floor(frame:GetWidth() + 0.5), math.floor(frame:GetHeight() + 0.5)}
 	end
 
 	local function FollowCursor()
-		-- In case the button came up without OnMouseUp reaching the grip
 		if (not IsMouseButtonDown("LeftButton")) then
 			StopSizing()
 			return
 		end
 
 		local x, y = Cursor()
-		-- Within the limits, and not past the right or bottom edge of the screen
 		local maxWidth = math.max(MIN_WINDOW_WIDTH, math.min(MAX_WINDOW_WIDTH, UIParent:GetRight() - start.left))
 		local maxHeight = math.max(MIN_WINDOW_HEIGHT, math.min(MAX_WINDOW_HEIGHT, start.top - UIParent:GetBottom()))
 		frame:SetSize(Clamp(start.width + x - start.x, MIN_WINDOW_WIDTH, maxWidth), Clamp(start.height + start.y - y, MIN_WINDOW_HEIGHT, maxHeight))
@@ -760,8 +700,6 @@ local function CreateResizeGrip(frame)
 			return
 		end
 
-		-- Pinned by its top left corner, so the window grows to the right and
-		-- down. A window placed by its middle would grow on every side.
 		local left, top = frame:GetLeft(), frame:GetTop()
 		frame:ClearAllPoints()
 		frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
@@ -774,14 +712,11 @@ local function CreateResizeGrip(frame)
 			StopSizing()
 		end
 	end)
-	-- Escape can close the window while the mouse button is still down. Hooked,
-	-- so a handler the window template may have keeps running.
 	frame:HookScript("OnHide", StopSizing)
 end
 
 local function CreateWindow()
 	local frame = CreateFrame("Frame", WINDOW_NAME, UIParent, "PortraitFrameTemplate")
-	-- Escape closes it like Blizzard's own windows
 	table.insert(UISpecialFrames, WINDOW_NAME)
 	frame:Hide()
 	frame:SetSize(SavedSize())
@@ -857,8 +792,6 @@ function ns.ToggleWindow()
 	window:SetShown(not window:IsShown())
 end
 
--- Minimap button, positioned the way LibDBIcon does it, so it also sits right
--- on square and partly square minimaps.
 local MINIMAP_SHAPES = {
 	["ROUND"] = {true, true, true, true},
 	["SQUARE"] = {false, false, false, false},
@@ -916,15 +849,12 @@ end
 local function CreateMinimapButton()
 	local button = CreateFrame("Button", MINIMAP_BUTTON_NAME, Minimap)
 	button:SetSize(31, 31)
-	-- Fixed, as LibDBIcon does, so minimap addons that re-level its children
-	-- can't push the button behind others
 	button:SetFrameStrata("MEDIUM")
 	button:SetFixedFrameStrata(true)
 	button:SetFrameLevel(8)
 	button:SetFixedFrameLevel(true)
 	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	button:RegisterForDrag("LeftButton")
-	-- The same art LibDBIcon uses: highlight, border, background and icon
 	button:SetHighlightTexture(136477)
 
 	local border = button:CreateTexture(nil, "OVERLAY")
@@ -972,7 +902,6 @@ local function UpdateMinimapButton()
 	local wanted = ns.GetOption("minimap") and true or false
 	if (wanted and minimapButton == nil) then
 		CreateMinimapButton()
-		-- Again once everything has loaded, for addons that reshape the minimap
 		C_Timer.After(1, PositionMinimapButton)
 	end
 

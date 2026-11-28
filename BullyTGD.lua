@@ -1,36 +1,16 @@
--- ns is the addon's private table, shared with UI.lua
 local ADDON_NAME, ns = ...
 
 -- Constants
--- Also the prefix of the guild scoreboard's addon messages, so it stays [TGD]
--- for guildmates still on Total Gnome Death, as this addon was called before 2.6.0
 local ADDON_PREFIX = "[TGD]"
 local ADDON_PREFIX_COLOR = "FFD12525"
 local ADDON_VERSION = "2.6.0"
--- The saved data's version. BullyTGDDB is for the whole account and
--- BullyTGDCharDB for each character, and each has its own version. Before
--- 2.6.0 they were TotalGnomeDeathDB and TotalGnomeDeathCharacterDB, with the
--- same contents.
---   1: Total Gnome Death 1.0 to 1.2.0. Everything was in the account data:
---      kills, log, cache and Scoreboard, with the report, popup and instance
---      options at the top. It had no version field and no character data.
---   2: 1.2.1 and later. Kills and the log are in the character data, and the
---      options in BullyTGDDB.options.
--- A new version needs its step in ACCOUNT_MIGRATIONS or CHARACTER_MIGRATIONS.
 local DATABASE_VERSION = 2
 local MAX_LINES = 25
--- How long guildmates get to answer a scoreboard request
 local SCOREBOARD_UPDATE_MAX_DELAY_SECONDS = 2
--- How often the scoreboard can be asked for. Guildmates answer at most this
--- often too, so a refresh every 30 seconds still gets its answers.
 local SCOREBOARD_REFRESH_SECONDS = 30
 local MAX_SCOREBOARD_KILL_DIGITS = 7
--- The same gnome cannot die twice this quickly, so a second kill event for it
--- inside this window is the same kill reported again.
 local DUPLICATE_KILL_WINDOW_SECONDS = 1
--- How many /tgd debug lines the saved variables keep, newest last
 local DEBUG_LOG_MAX_LINES = 300
--- How many entries the migration log keeps, newest last
 local MIGRATION_LOG_MAX_ENTRIES = 20
 local UNKNOWN_NAME = "Unknown"
 local DEFAULT_COLOR = "FFFFFFFF"
@@ -60,7 +40,6 @@ local CRINGE_ONELINERS = {
 	"Gnome Exsanguinated!"
 }
 
--- Each rank starts at its kill count. Keep them in ascending order.
 local RANKS = {
 	{kills = 0, name = "Novice Gnome Killer"},
 	{kills = 10, name = "Upstart Gnome Destroyer"},
@@ -94,8 +73,6 @@ local SCOREBOARD_RANK_COLORS = {
 	[3] = "FFCC9933"
 }
 
--- The toggles, shared by the settings panel, the window and the /tgd opt
--- commands. They are saved, so they stay as they are through /reload and logout.
 local OPTIONS = {
 	{
 		key = "report",
@@ -123,7 +100,6 @@ local OPTIONS = {
 		help = "Toggle popup messages in instances such as dungeons, raids and battlegrounds",
 		on = "Now showing popups in instances",
 		off = "Now no longer showing popups in instances",
-		-- A sub-option: indented under Show popups, and only usable while it is on
 		parent = "popup"
 	},
 	{
@@ -141,8 +117,6 @@ local OPTIONS = {
 		label = "Debug mode",
 		tooltip = "Print the kill events the game sends, and save the ones for players so they can be read from the saved variables after a /reload. Mob kills are only printed. Stays on until you turn it off. The same as /tgd debug.",
 		help = "Toggle debug mode",
-		-- Listed under Troubleshooting in the window and as /tgd debug in the help.
-		-- No on and off messages here, SyncDebug prints its own.
 		troubleshooting = true
 	}
 }
@@ -156,38 +130,24 @@ local TGD_ADDON_MESSAGES = {}
 local ADDON_MESSAGE_SCOREBOARD_UPDATE = 1
 local ADDON_MESSAGE_SCOREBOARD_REQUEST = 2
 
--- Session state, gone on logout or /reload
+-- Set up session database
 local SessionDB = {
 	ready = false,
-	-- Follows the debug option, see SyncDebug
 	debug = false,
 	killEvent = nil,
 	LastScoreboardUpdateRequestTime = 0,
-	-- GetTime() of our own last scoreboard request, and whether its answers are
-	-- still coming in
 	lastScoreboardRequest = nil,
 	fetchingScoreboard = false,
-	-- GUID -> {name, realm, class, level} for gnomes seen on target, mouseover or nameplates
 	gnomes = {},
-	-- victim GUID -> GetTime() of the last kill counted
 	recentKills = {},
-	-- What was done to the saved data at load, for the debug log. Written the
-	-- first time debug mode is on this session, see SyncDebug.
 	dataNotes = {},
-	-- The ones of those that go into the saved migration log, once it exists
 	migrationEntries = {},
-	-- The saved data is from a newer version of the addon
 	newerData = false
 }
 
--- Option key -> Settings object, filled once the settings panel is registered
 local optionSettings = {}
 local settingsCategory = nil
 
--- Secret values
--- Forever hides some combat and unit data from addons as "secret" values.
--- Comparing or joining a secret value throws an error, so every value read
--- from the game goes through Readable before anything else touches it.
 local function IsSecret(value)
 	return issecretvalue ~= nil and issecretvalue(value)
 end
@@ -205,8 +165,6 @@ local function IsPlayerGUID(guid)
 	return type(guid) == "string" and guid:sub(1, 7) == "Player-"
 end
 
--- When the addon last changed the saved data, for the Data tab. Window
--- placement and the minimap button's spot don't count.
 local function MarkAccountWritten()
 	BullyTGDDB.lastWrite = time()
 end
@@ -229,9 +187,6 @@ local function GetOption(key)
 	return BullyTGDDB.options[key]
 end
 
--- Change notices for UI.lua: "loaded", "kills", "scoreboard", "options" or
--- "debug". A listener's error goes to the error handler (BugSack), so a window
--- problem can never stop a kill from being counted.
 local listeners = {}
 
 function ns.RegisterCallback(callback)
@@ -252,7 +207,6 @@ local function ShouldShowPopup()
 		return false
 	end
 
-	-- A hidden answer most likely means restricted content, so count it as inside
 	local inInstance = IsInInstance()
 	if (IsSecret(inInstance)) then
 		inInstance = true
@@ -302,8 +256,6 @@ local function Describe(value)
 	return tostring(value)
 end
 
--- Debug lines are also kept in BullyTGDDB.debugLog, so they can be read
--- from the SavedVariables file after a /reload or logout.
 local function SaveDebugLine(text)
 	local log = BullyTGDDB.debugLog
 	table.insert(log, date("%Y-%m-%d %H:%M:%S") .. " " .. text)
@@ -315,26 +267,22 @@ local function SaveDebugLine(text)
 	Notify("debug")
 end
 
--- Prints a debug line in chat, and saves it too if save is true
 local function WriteDebugText(save, text)
 	TGDPrint("debug " .. text)
 	if (not save) then
 		return
 	end
 
-	-- The saved copy also records the instance type, such as "none" or "pvp"
 	local _, instanceType = IsInInstance()
 	SaveDebugLine("[" .. Describe(instanceType) .. "] " .. text)
 end
 
--- Name-Realm of the character playing
 local function PlayerFullName()
 	local name = Readable(UnitName("player")) or UNKNOWN_NAME
 	local realm = Readable(GetRealmName()) or ""
 	return name .. "-" .. realm
 end
 
--- The saved data's version for the debug header, such as "data v2"
 local function DataVersionText()
 	local account = BullyTGDDB.version
 	local character = BullyTGDCharDB.version
@@ -345,10 +293,6 @@ local function DataVersionText()
 	return "data v" .. Describe(account) .. " (account), v" .. Describe(character) .. " (character)"
 end
 
--- Debug mode is a saved option, so it stays on through /reload and logout until
--- it is turned off. SessionDB.debug follows the option, so the on and off lines
--- are saved once per change, whichever way it changed: chat, the window or the
--- settings page. At load, a debug mode left on saves a header for the session.
 local function SyncDebug()
 	local on = GetOption("debug") and true or false
 	if (on == SessionDB.debug) then
@@ -361,7 +305,6 @@ local function SyncDebug()
 		local version, build, _, interfaceVersion = GetBuildInfo()
 		SaveDebugLine("debug on: " .. PlayerFullName() .. ", BullyTGD " .. ADDON_VERSION .. ", " .. DataVersionText() .. ", client " .. version .. "." .. build .. " (" .. interfaceVersion .. "), kills through " .. killEventName)
 		TGDPrint("Debug on, listening for kills through " .. killEventName .. ". It stays on until you run /tgd debug again. Player kills are saved too, mob kills only show here. /tgd debug clear deletes the saved lines")
-		-- What the load did to the saved data, once a session
 		local notes = SessionDB.dataNotes
 		SessionDB.dataNotes = {}
 		for _, note in ipairs(notes) do
@@ -374,7 +317,6 @@ local function SyncDebug()
 end
 
 local function WriteDebug(save, label, ...)
-	-- Also catches a change on the settings page that came without a callback
 	SyncDebug()
 	if (not SessionDB.debug) then
 		return
@@ -388,25 +330,19 @@ local function WriteDebug(save, label, ...)
 	WriteDebugText(save, label .. ": " .. table.concat(parts, ", "))
 end
 
--- Prints a debug line in chat and saves it
 local function DebugPrint(label, ...)
 	WriteDebug(true, label, ...)
 end
 
--- Prints a debug line in chat only. Mob kills use this, so they can't push
--- gnome kills out of the saved lines.
 local function DebugChat(label, ...)
 	WriteDebug(false, label, ...)
 end
 
--- A victim the game names and that isn't a player, such as a creature or a pet.
--- A hidden or empty victim isn't one, it could be a gnome.
 local function IsMob(guid)
 	guid = Readable(guid)
 	return type(guid) == "string" and guid ~= "" and not IsPlayerGUID(guid)
 end
 
--- Runs after any option changes, from chat, the window or the settings page
 local function OnOptionsChanged()
 	MarkAccountWritten()
 	SyncDebug()
@@ -416,7 +352,6 @@ end
 local function SetOption(key, value)
 	local setting = optionSettings[key]
 	if (setting ~= nil) then
-		-- Goes through the settings panel so its checkbox stays in step
 		setting:SetValue(value)
 	else
 		BullyTGDDB.options[key] = value
@@ -429,13 +364,11 @@ local function TGDSendAddonMessage(messageType, message)
 	C_ChatInfo.SendAddonMessage(ADDON_PREFIX, messageType .. "," .. message, "GUILD")
 end
 
--- Account-wide player cache, keyed by GUID
 local function CachePlayer(guid, name, class, server)
 	if (type(guid) ~= "string" or name == nil) then
 		return
 	end
 
-	-- Keep what we already know when the game hides some of it this time
 	local existing = BullyTGDDB.cache[guid] or {}
 	BullyTGDDB.cache[guid] = {
 		name,
@@ -461,8 +394,6 @@ local function GetCachedPlayer(guid)
 	return player
 end
 
--- Remember a gnome we can see, so a kill can still be named if the game
--- later hides that player's details.
 local function RememberGnome(unit)
 	unit = Readable(unit)
 	if (type(unit) ~= "string") then
@@ -489,8 +420,6 @@ local function RememberGnome(unit)
 	SessionDB.gnomes[guid] = entry
 end
 
--- Name, class, race and level of whoever is behind a GUID: from the game when
--- it will say, otherwise from what RememberGnome saw of them.
 local function ResolvePlayer(guid)
 	guid = Readable(guid)
 	local player = {}
@@ -511,7 +440,6 @@ local function ResolvePlayer(guid)
 		end
 	end
 
-	-- Pets and party members the game knows by unit token
 	if (player.name == nil and guid ~= nil and UnitTokenFromGUID ~= nil) then
 		local unit = Readable(UnitTokenFromGUID(guid))
 		if (unit ~= nil) then
@@ -522,8 +450,6 @@ local function ResolvePlayer(guid)
 	return player
 end
 
--- Returns the index of the rank for this many kills, that rank, and the next
--- rank (nil at the top).
 local function GetRank(kills)
 	kills = kills or 0
 	local index = 1
@@ -560,7 +486,6 @@ local function OnScoreboardUpdate(data, sender)
 		return
 	end
 
-	-- Other players send this, so accept only a plain count of sane size and a known class
 	local killsText, class = strsplit(",", data)
 	if (not killsText:match("^%d+$") or #killsText > MAX_SCOREBOARD_KILL_DIGITS or not CLASSES[class]) then
 		return
@@ -590,7 +515,6 @@ local function OnScoreboardRequest(data, sender)
 end
 
 local function LogKill(killerGUID, victimGUID, level)
-	-- false rather than nil for a hidden killer, so the entry has no hole
 	local entry = {
 		time(),
 		killerGUID or false,
@@ -609,7 +533,6 @@ local function IsDuplicateKill(victimGUID)
 	return last ~= nil and now - last < DUPLICATE_KILL_WINDOW_SECONDS
 end
 
--- Called for every killing blow by you or your party, from either kill event.
 local function OnPartyKill(killerGUID, victimGUID)
 	if (IsMob(victimGUID)) then
 		DebugChat("skipped", "not a player")
@@ -667,7 +590,6 @@ local function OnPartyKill(killerGUID, victimGUID)
 	end
 end
 
--- Forever: the game sends kills as their own event
 local function OnPartyKillEvent(...)
 	local killerGUID, victimGUID = ...
 	if (IsMob(victimGUID)) then
@@ -679,7 +601,6 @@ local function OnPartyKillEvent(...)
 	OnPartyKill(killerGUID, victimGUID)
 end
 
--- Classic Era: kills only arrive through the combat log
 local function OnCombatLogEvent()
 	local _, subevent, _, sourceGUID, _, _, _, destGUID = CombatLogGetCurrentEventInfo()
 	if (subevent ~= "PARTY_KILL") then
@@ -711,15 +632,8 @@ local function OnChatMsgAddonEvent(prefix, message, channel, sender)
 	end
 end
 
--- Saved data migrations
-
--- Each step takes the data from the version before it to its own version, and
--- returns short notes on what it did, for the migration log
 local ACCOUNT_MIGRATIONS = {
 	[2] = function(db)
-		-- The options moved into their own table. The old value wins: 1.2.1 already
-		-- filled that table with defaults while it waited for /tgd migrate, and
-		-- couldn't change them until it was run.
 		db.options = type(db.options) == "table" and db.options or {}
 		local moved = {}
 		for _, key in ipairs({"report", "popup", "instance"}) do
@@ -730,10 +644,6 @@ local ACCOUNT_MIGRATIONS = {
 			end
 		end
 
-		-- Kills and the log moved to the character. Version 1 kept them for the
-		-- whole account, so which character they belong to can't be known: they
-		-- wait in unclaimed until /tgd migrate on that character.
-		-- Entries without a time would break the kill log and the summary
 		local log = {}
 		if (type(db.log) == "table") then
 			for _, entry in ipairs(db.log) do
@@ -746,7 +656,6 @@ local ACCOUNT_MIGRATIONS = {
 		local kills = tonumber(db.kills) or #log
 		db.kills = nil
 		db.log = nil
-		-- 1.2.1 asked for /tgd migrate with this flag
 		db.migrationConfirmation = nil
 		local notes = {}
 		if (#moved > 0) then
@@ -762,11 +671,8 @@ local ACCOUNT_MIGRATIONS = {
 	end
 }
 
--- Character data started at version 2, so it has no steps yet
 local CHARACTER_MIGRATIONS = {}
 
--- A note on what the load did to the saved data, for the debug log. With keep,
--- it also goes into the saved migration log once that exists.
 local function AddDataNote(text, keep)
 	table.insert(SessionDB.dataNotes, text)
 	if (keep) then
@@ -784,14 +690,9 @@ local function SaveMigrationEntry(text)
 	MarkAccountWritten()
 end
 
--- Brings one saved table up to DATABASE_VERSION. Data saved without a version
--- is read as unversioned if it holds any of contentKeys, and is new otherwise.
--- Data from a newer addon version is not migrated. Returns whether it changed,
--- which new data counts as.
 local function MigrateData(data, migrations, label, contentKeys, unversioned)
 	local version = tonumber(data.version)
 	if (version ~= nil) then
-		-- A version below 1 never existed, and must not make the steps below loop
 		version = math.max(1, math.floor(version))
 	else
 		for _, key in ipairs(contentKeys) do
@@ -808,7 +709,6 @@ local function MigrateData(data, migrations, label, contentKeys, unversioned)
 		end
 	end
 
-	-- Noted every load while it lasts, so not kept in the migration log
 	if (version > DATABASE_VERSION) then
 		SessionDB.newerData = true
 		AddDataNote(label .. " v" .. version .. " is newer than v" .. DATABASE_VERSION .. ", not migrated", false)
@@ -832,6 +732,7 @@ local function MigrateData(data, migrations, label, contentKeys, unversioned)
 	return changed
 end
 
+-- Set up persistent databases
 local function InitDatabases()
 	if (type(BullyTGDDB) ~= "table") then
 		BullyTGDDB = {}
@@ -841,8 +742,6 @@ local function InitDatabases()
 		BullyTGDCharDB = {}
 	end
 
-	-- Migrations first, so they see the data as it was saved, before any
-	-- defaults below are filled in
 	local db = BullyTGDDB
 	local characterDB = BullyTGDCharDB
 	local accountChanged = MigrateData(db, ACCOUNT_MIGRATIONS, "account data", {"kills", "log", "report", "popup", "instance", "migrationConfirmation"}, 1)
@@ -862,7 +761,6 @@ local function InitDatabases()
 	characterDB.kills = tonumber(characterDB.kills) or 0
 	characterDB.log = type(characterDB.log) == "table" and characterDB.log or {}
 
-	-- What the migrations did goes into the migration log, now that it exists
 	for _, text in ipairs(SessionDB.migrationEntries) do
 		SaveMigrationEntry(text)
 	end
@@ -877,7 +775,6 @@ local function InitDatabases()
 	end
 end
 
--- Kills from version 1 that wait for /tgd migrate, or nil
 local function GetUnclaimed()
 	local unclaimed = BullyTGDDB.unclaimed
 	if (type(unclaimed) ~= "table") then
@@ -887,7 +784,6 @@ local function GetUnclaimed()
 	return unclaimed
 end
 
--- Moves the version 1 kills to the character this is run on
 local function ClaimOldKills()
 	local unclaimed = GetUnclaimed()
 	if (unclaimed == nil) then
@@ -902,8 +798,6 @@ local function ClaimOldKills()
 		table.insert(characterDB.log, entry)
 	end
 
-	-- The saved log stays in the order the kills happened. Kills in the same
-	-- second keep the order they were logged in, as table.sort may swap them.
 	local position = {}
 	for i, entry in ipairs(characterDB.log) do
 		position[entry] = i
@@ -937,8 +831,6 @@ local function CountEntries(list)
 	return count
 end
 
--- Versions, sizes and write times of the saved data, and the migration log
--- newest first, for the Data tab
 local function GetDataStats()
 	local db = BullyTGDDB
 	local characterDB = BullyTGDCharDB
@@ -963,7 +855,6 @@ local function GetDataStats()
 		scoreboardEntries = CountEntries(db.Scoreboard),
 		debugLines = #db.debugLog,
 		debugLinesMax = DEBUG_LOG_MAX_LINES,
-		-- nil, or the kills and log lines waiting for /tgd migrate
 		unclaimed = unclaimed ~= nil and {
 			kills = tonumber(unclaimed.kills) or 0,
 			logLines = type(unclaimed.log) == "table" and #unclaimed.log or 0
@@ -972,7 +863,6 @@ local function GetDataStats()
 	}
 end
 
--- Chat notices at load about the saved data
 local function PrintDataNotices()
 	local unclaimed = GetUnclaimed()
 	if (unclaimed ~= nil) then
@@ -984,10 +874,6 @@ local function PrintDataNotices()
 	end
 end
 
--- The Bully addons share one "Bully" entry in Options > AddOns, with each addon's page nested under
--- it. Whichever loads first registers the parent and leaves it in the BullySettingsCategory global.
--- Each one then adds its own page, and a row with an Open button on the parent's page. BullyBIS,
--- BullyChat, BullyPaladin and BullyTGD all carry this same function, so change them together.
 local function RegisterBullyCategory(name)
 	if (Settings.RegisterVerticalLayoutSubcategory == nil) then
 		return Settings.RegisterVerticalLayoutCategory(name)
@@ -1003,7 +889,6 @@ local function RegisterBullyCategory(name)
 	local category, layout = Settings.RegisterVerticalLayoutSubcategory(parent, name)
 	if (CreateSettingsButtonInitializer ~= nil and Settings.RegisterInitializer ~= nil) then
 		local notes = C_AddOns and C_AddOns.GetAddOnMetadata(name, "Notes")
-		-- No search tags (the last argument): tags added from addon code taint the Options search
 		Settings.RegisterInitializer(parent, CreateSettingsButtonInitializer(name, "Open", function()
 			Settings.OpenToCategory(category:GetID())
 		end, notes, false))
@@ -1012,7 +897,6 @@ local function RegisterBullyCategory(name)
 	return category, layout
 end
 
--- Settings panel (Esc > Options > AddOns > Bully > BullyTGD)
 local function RegisterSettingsPanel()
 	if (Settings == nil or Settings.RegisterVerticalLayoutCategory == nil or Settings.RegisterAddOnSetting == nil) then
 		return
@@ -1022,15 +906,12 @@ local function RegisterSettingsPanel()
 	local initializers = {}
 	for _, option in ipairs(OPTIONS) do
 		local setting = Settings.RegisterAddOnSetting(category, "BullyTGD_" .. option.key, option.key, BullyTGDDB.options, type(option.default), option.label, option.default)
-		-- Ticking a box on the settings page updates the window and minimap button too
 		if (setting.SetValueChangedCallback ~= nil) then
 			setting:SetValueChangedCallback(OnOptionsChanged)
 		end
 
 		local initializer = Settings.CreateCheckbox(category, setting, option.tooltip)
 		initializers[option.key] = initializer
-		-- The settings page indents a sub-option under its parent, and greys it out
-		-- while the parent is off
 		local parentInitializer = option.parent and initializers[option.parent]
 		if (initializer ~= nil and parentInitializer ~= nil and initializer.SetParentInitializer ~= nil) then
 			initializer:SetParentInitializer(parentInitializer, function()
@@ -1041,7 +922,6 @@ local function RegisterSettingsPanel()
 		optionSettings[option.key] = setting
 	end
 
-	-- For a page under Bully this only redraws the category list, so the new page shows in it
 	Settings.RegisterAddOnCategory(category)
 	settingsCategory = category
 end
@@ -1055,8 +935,6 @@ local function OpenSettings()
 	Settings.OpenToCategory(settingsCategory:GetID())
 end
 
--- Addon compartment (the addon menu by the minimap), named in the TOC.
--- Left-click opens the window, right-click the settings page.
 function BullyTGD_OnAddonCompartmentClick(_, mouseButton)
 	if (mouseButton == "RightButton" or ns.ToggleWindow == nil) then
 		OpenSettings()
@@ -1077,10 +955,6 @@ local function ScoreboardSort(a, b)
 	return a.kills > b.kills
 end
 
--- Data for the chat commands and the window, so the two always agree
-
--- Kill total, rank, next rank (nil at the top), different gnomes killed, and
--- the latest kill (nil before the first)
 local function GetSummary()
 	local kills = GetKills()
 	local _, rank, nextRank = GetRank(kills)
@@ -1121,7 +995,6 @@ local function GetSummary()
 	return summary
 end
 
--- Every gnome killed, most kills first
 local function GetTopVictims()
 	local counts = {}
 	for _, entry in ipairs(BullyTGDCharDB.log) do
@@ -1138,8 +1011,6 @@ local function GetTopVictims()
 	return results
 end
 
--- Every kill, newest first. Sorts a copy, so the saved log keeps the order the
--- kills happened in.
 local function GetLogEntries()
 	local entries = {}
 	for i, entry in ipairs(BullyTGDCharDB.log) do
@@ -1164,7 +1035,6 @@ local function GetLogEntries()
 	return results
 end
 
--- The guild scoreboard, most kills first
 local function GetScoreboard()
 	local results = {}
 	for _, entry in pairs(BullyTGDDB.Scoreboard) do
@@ -1176,8 +1046,6 @@ local function GetScoreboard()
 	return results
 end
 
--- Every rank in order, marking the ones reached and the current one, with the
--- kills still needed for each rank not reached yet
 local function GetRanks()
 	local kills = GetKills()
 	local currentIndex = GetRank(kills)
@@ -1195,7 +1063,6 @@ local function GetRanks()
 	return results
 end
 
--- Seconds until the scoreboard can be asked for again, 0 when it can be now
 local function GetScoreboardCooldown()
 	local last = SessionDB.lastScoreboardRequest
 	if (last == nil) then
@@ -1205,8 +1072,6 @@ local function GetScoreboardCooldown()
 	return math.max(0, last + SCOREBOARD_REFRESH_SECONDS - GetTime())
 end
 
--- Tells the window it can ask again. Waits a little longer if the timer came a
--- moment early, so the Refresh button can't stay greyed out.
 local function NotifyWhenScoreboardCanRefresh()
 	local wait = GetScoreboardCooldown()
 	if (wait > 0) then
@@ -1217,9 +1082,6 @@ local function NotifyWhenScoreboardCanRefresh()
 	Notify("scoreboard")
 end
 
--- Asks guildmates for their counts, at most once every 30 seconds. Returns
--- false when not in a guild. Otherwise returns true and whether a request went
--- out, which it doesn't while the last one is under 30 seconds old.
 local function RequestScoreboard()
 	if (not IsInGuild()) then
 		return false
@@ -1240,7 +1102,7 @@ local function RequestScoreboard()
 	return true, true
 end
 
--- Slash commands
+-- Register slash commands
 local function Slash_BullyTGD_Top()
 	local results = GetTopVictims()
 	if (#results == 0) then
@@ -1305,7 +1167,6 @@ local function Slash_BullyTGD_Hiscore()
 		return
 	end
 
-	-- Asked under 30 seconds ago and the answers are in, so show those
 	if (not sent and not SessionDB.fetchingScoreboard) then
 		Slash_BullyTGD_Hiscore_Display()
 		return
@@ -1318,7 +1179,6 @@ end
 local function Slash_BullyTGD_ToggleOption(option)
 	local value = not GetOption(option.key)
 	SetOption(option.key, value)
-	-- Debug mode prints its own message, whichever way it was changed
 	if (option.on == nil) then
 		return
 	end
@@ -1403,7 +1263,6 @@ local function Slash_BullyTGD_Help()
 	print("    /tgd options - Open the settings panel")
 	for _, option in ipairs(OPTIONS) do
 		if (not option.troubleshooting) then
-			-- Sub-options are indented under their parent, as in the window
 			local indent = option.parent and "        " or "    "
 			print(indent .. "/tgd opt " .. option.key .. " [" .. TGDPrintOption(GetOption(option.key)) .. "] - " .. option.help)
 		end
@@ -1427,7 +1286,6 @@ local function Slash_BullyTGD(message)
 	end
 
 	local command = strtrim(message or ""):lower():gsub("%s+", " ")
-	-- A bare /tgd opens the window, or prints the help if the window isn't loaded
 	if (command == "" and ns.ToggleWindow ~= nil) then
 		ns.ToggleWindow()
 		return
@@ -1444,12 +1302,9 @@ end
 
 SLASH_BULLYTGD1 = "/tgd"
 SLASH_BULLYTGD2 = "/bullytgd"
--- The addon was called Total Gnome Death before 2.6.0, so the old command still works
 SLASH_BULLYTGD3 = "/totalgnomedeath"
 SlashCmdList["BULLYTGD"] = Slash_BullyTGD
 
--- What UI.lua uses. It only reads saved data that has already been checked, so
--- no secret values reach the window.
 ns.ADDON_VERSION = ADDON_VERSION
 ns.ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
 ns.OPTIONS = OPTIONS
@@ -1479,11 +1334,10 @@ C_ChatInfo.RegisterAddonMessagePrefix(ADDON_PREFIX)
 TGD_ADDON_MESSAGES[ADDON_MESSAGE_SCOREBOARD_UPDATE] = OnScoreboardUpdate
 TGD_ADDON_MESSAGES[ADDON_MESSAGE_SCOREBOARD_REQUEST] = OnScoreboardRequest
 
--- Events
+-- Create Base Frame
 local frame = CreateFrame("Frame")
 local EVENT_HANDLERS = {}
 
--- Old clients without C_EventUtils only know the events they have, so assume yes
 local function IsEventValid(event)
 	if (C_EventUtils == nil or C_EventUtils.IsEventValid == nil) then
 		return true
@@ -1499,10 +1353,7 @@ EVENT_HANDLERS.ADDON_LOADED = function(addonName)
 
 	frame:UnregisterEvent("ADDON_LOADED")
 	InitDatabases()
-	-- Ready before the settings panel, so a panel error can't stop kill tracking
 	SessionDB.ready = true
-	-- Debug mode left on last session saves its header line for this one, and
-	-- what the load did to the saved data
 	SyncDebug()
 	PrintDataNotices()
 	Notify("loaded")
@@ -1523,10 +1374,6 @@ EVENT_HANDLERS.NAME_PLATE_UNIT_ADDED = function(unit)
 	RememberGnome(unit)
 end
 
--- Forever has no combat log for addons and sends PARTY_KILL as its own event.
--- Forever is detected by interface version, as AutoBiographer and Details do,
--- so a wrong answer from IsEventValid can't switch kill tracking off there.
--- Other clients use PARTY_KILL if they have it, and the combat log if not.
 local _, _, _, interfaceVersion = GetBuildInfo()
 local isForever = interfaceVersion > 16000 and interfaceVersion < 20000
 local killEvent
