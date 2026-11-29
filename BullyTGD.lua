@@ -19,7 +19,7 @@ local UNKNOWN_NAME = "Unknown"
 
 ns.ADDON_PREFIX = ADDON_PREFIX
 ns.ADDON_VERSION = ADDON_VERSION
-ns.ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
+ns.ICON = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Textures\\Logo.png"
 ns.UNKNOWN_NAME = UNKNOWN_NAME
 
 local ready = false
