@@ -1,6 +1,11 @@
 name: Release
 
 on:
+  push:
+    branches:
+      - master
+    paths:
+      - BullyTGD.toc
   workflow_dispatch:
 
 permissions:
@@ -11,34 +16,65 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  check:
     runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.tag.outputs.release }}
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Check out the selected branch
+      - name: Check out the pushed commit
         uses: actions/checkout@v7
 
       - name: Read the version from the TOC
+        id: version
         run: |
-          version="$(sed -n 's/^## Version: *//p' BullyTGD.toc)"
+          version="$(sed -n 's/^## Version:[[:space:]]*//p' BullyTGD.toc | tr -d '\r' | head -n 1)"
           if [ -z "$version" ]; then
             echo "::error file=BullyTGD.toc::BullyTGD.toc has no ## Version line"
             exit 1
           fi
 
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "TAG=v$version" >> "$GITHUB_ENV"
+          if ! git check-ref-format "refs/tags/v$version"; then
+            echo "::error file=BullyTGD.toc::'v$version' is not a valid tag name, check ## Version"
+            exit 1
+          fi
 
-      - name: Confirm the tag is free
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check for a version bump
+        id: tag
+        env:
+          TAG: v${{ steps.version.outputs.version }}
         run: |
-          if ! git check-ref-format "refs/tags/$TAG"; then
-            echo "::error file=BullyTGD.toc::'$TAG' is not a valid tag name, check ## Version"
-            exit 1
-          fi
+          set +e
+          git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null
+          status=$?
+          set -e
 
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
-            echo "::error file=BullyTGD.toc::Tag $TAG already exists, bump ## Version before releasing"
-            exit 1
-          fi
+          case "$status" in
+            0)
+              echo "::notice file=BullyTGD.toc::$TAG is already released, bump ## Version to release again"
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              ;;
+            2)
+              echo "release=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::Could not read the tags on origin (git ls-remote exited with $status)"
+              exit 1
+              ;;
+          esac
+
+  release:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      TAG: v${{ needs.check.outputs.version }}
+    steps:
+      - name: Check out the pushed commit
+        uses: actions/checkout@v7
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -51,18 +87,18 @@ jobs:
       - name: Run checks
         run: python -P tools/luacheck51.py . BullyTGD.toc
 
+      - name: Zip the release
+        run: |
+          mkdir dist
+          git archive --format=zip --prefix=BullyTGD/ --output="dist/BullyTGD-$VERSION.zip" HEAD
+          python -P tools/check_release_zip.py "dist/BullyTGD-$VERSION.zip" BullyTGD.toc
+
       - name: Create the tag
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "$TAG" -m "BullyTGD $VERSION"
           git push origin "refs/tags/$TAG"
-
-      - name: Zip the release
-        run: |
-          mkdir dist
-          git archive --format=zip --prefix=BullyTGD/ --output="dist/BullyTGD-$VERSION.zip" "$TAG"
-          python -P tools/check_release_zip.py "dist/BullyTGD-$VERSION.zip" BullyTGD.toc
 
       - name: Create the release
         env:
