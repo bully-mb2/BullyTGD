@@ -9,6 +9,8 @@ local guild = {}
 local instance = {inside = false, kind = "none"}
 local people = {}
 local units = {player = PLAYER_GUID}
+local scores = {}
+local scoreRequests = 0
 local settingsEnabled = true
 
 local function Strip(text)
@@ -220,6 +222,10 @@ function WithoutSettings()
 	settingsEnabled = false
 end
 
+function Unset(name)
+	world.Unset(name)
+end
+
 function Player(guid, name, class, level, race)
 	people[guid] = {name = name, class = class, level = level or 0, race = race or "Human", visible = true}
 end
@@ -230,6 +236,34 @@ end
 
 function Hide(guid)
 	people[guid].visible = false
+end
+
+function Dead(guid)
+	people[guid].dead = true
+end
+
+function Revive(guid)
+	people[guid].dead = false
+end
+
+function Surname(guid, surname)
+	people[guid].surname = surname
+end
+
+function Friendly(guid)
+	people[guid].friendly = true
+end
+
+function Masked(guid)
+	people[guid].masked = true
+end
+
+function Score(name, race, class)
+	table.insert(scores, {name = name, race = race, class = class})
+end
+
+function ScoreRequests()
+	return scoreRequests
 end
 
 function FrameNamed(name)
@@ -433,12 +467,17 @@ UnitTokenFromGUID = function()
 	return nil
 end
 
-UnitGUID = function(unit)
-	return units[unit]
-end
-
 local function PersonOf(unit)
 	return people[units[unit]]
+end
+
+UnitGUID = function(unit)
+	local person = PersonOf(unit)
+	if (person ~= nil and person.masked) then
+		return Secret()
+	end
+
+	return units[unit]
 end
 
 UnitName = function(unit)
@@ -447,7 +486,11 @@ UnitName = function(unit)
 	end
 
 	local person = PersonOf(unit)
-	return person and person.name
+	if (person == nil) then
+		return nil
+	end
+
+	return person.name, person.surname
 end
 
 UnitClass = function(unit)
@@ -460,6 +503,10 @@ UnitClass = function(unit)
 		return
 	end
 
+	if (person.masked) then
+		return Secret(), Secret(), Secret()
+	end
+
 	return person.class, person.class, 1
 end
 
@@ -467,6 +514,10 @@ UnitRace = function(unit)
 	local person = PersonOf(unit)
 	if (person == nil) then
 		return
+	end
+
+	if (person.masked) then
+		return Secret(), Secret()
 	end
 
 	return person.race, person.race
@@ -480,6 +531,49 @@ UnitLevel = function(unit)
 	local person = PersonOf(unit)
 	return person and person.level or 0
 end
+
+UnitExists = function(unit)
+	return units[unit] ~= nil
+end
+
+UnitIsPlayer = function(unit)
+	return PersonOf(unit) ~= nil
+end
+
+UnitIsDead = function(unit)
+	local person = PersonOf(unit)
+	return person ~= nil and person.dead == true
+end
+
+UnitIsEnemy = function(_, unit)
+	local person = PersonOf(unit)
+	return person ~= nil and not person.friendly and units[unit] ~= PLAYER_GUID
+end
+
+GetNumBattlefieldScores = function()
+	return #scores
+end
+
+GetBattlefieldScore = function(index)
+	local row = scores[index]
+	if (row == nil) then
+		return
+	end
+
+	return row.name, Secret(), Secret(), Secret(), Secret(), 1, row.race, row.class, row.class
+end
+
+RequestBattlefieldScoreData = function()
+	scoreRequests = scoreRequests + 1
+end
+
+C_CreatureInfo = {
+	GetRaceInfo = function(raceID)
+		if (raceID == 7) then
+			return {raceName = "Gnome", clientFileString = "Gnome", raceID = 7}
+		end
+	end
+}
 
 GetRealmName = function()
 	return "Realm"

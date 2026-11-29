@@ -64,6 +64,18 @@ function Data.GetCachedPlayer(guid)
 	return player
 end
 
+function Data.FindCachedGUID(name)
+	local found = nil
+	for key, entry in pairs(BullyTGDDB.cache) do
+		local isGUID = type(key) == "string" and key:sub(1, 7) == "Player-"
+		if (isGUID and type(entry) == "table" and entry[1] == name and (found == nil or key < found)) then
+			found = key
+		end
+	end
+
+	return found
+end
+
 function Data.HasKilled(guid)
 	for _, entry in ipairs(BullyTGDCharDB.log) do
 		if (entry[3] == guid) then
