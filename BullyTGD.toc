@@ -2,7 +2,7 @@
 ## Title: BullyTGD
 ## Notes: Track Gnome kills across characters and within parties
 ## Author: ABully
-## Version: 2.6.2
+## Version: 2.6.3
 ## Category: Bully
 ## IconTexture: Interface\AddOns\BullyTGD\Textures\Logo.png
 ## AddonCompartmentFunc: BullyTGD_OnAddonCompartmentClick
