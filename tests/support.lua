@@ -12,6 +12,7 @@ local units = {player = PLAYER_GUID}
 local scores = {}
 local scoreRequests = 0
 local settingsEnabled = true
+local regionalNames = false
 
 local function Strip(text)
 	return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
@@ -211,6 +212,10 @@ end
 function SetGuild(name, realm)
 	guild.name = name
 	guild.realm = realm
+end
+
+function RegionalNames()
+	regionalNames = true
 end
 
 function SetInstance(inside, kind)
@@ -575,12 +580,16 @@ C_CreatureInfo = {
 	end
 }
 
+RegionalUniqueNamesEnabled = function()
+	return regionalNames
+end
+
 GetRealmName = function()
-	return "Realm"
+	return regionalNames and "" or "Realm"
 end
 
 GetNormalizedRealmName = function()
-	return "Home"
+	return regionalNames and "" or "Home"
 end
 
 IsInGuild = function()

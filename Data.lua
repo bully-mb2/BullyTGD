@@ -107,11 +107,23 @@ local function ReadableText(value)
 	return value
 end
 
+local function RegionalNames()
+	return RegionalUniqueNamesEnabled ~= nil and RegionalUniqueNamesEnabled() == true
+end
+
 local function CurrentGuildKey()
 	local guildName, _, _, guildRealm = GetGuildInfo("player")
 	guildName = ReadableText(guildName)
+	if (guildName == nil) then
+		return nil
+	end
+
+	if (RegionalNames()) then
+		return guildName
+	end
+
 	local realm = ReadableText(guildRealm) or ReadableText(GetNormalizedRealmName())
-	if (guildName == nil or realm == nil) then
+	if (realm == nil) then
 		return nil
 	end
 

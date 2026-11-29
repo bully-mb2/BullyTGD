@@ -277,6 +277,52 @@ Test("a guild without its own realm is filed under the player's realm", function
 	Eq(Stored(), 2)
 end)
 
+Test("with names unique across the region, an update is filed under the guild name alone", function()
+	RegionalNames()
+	Load()
+	SetGuild("Alpha")
+	Receive("1,42,MAGE", "Bob Smith")
+	Eq(NotifiedCount("scoreboard"), 1)
+	Eq(Stored(), 1)
+	local entry = BullyTGDDB.guildScoreboards["Alpha"]["Bob Smith"]
+	Eq(entry.name, "Bob Smith")
+	Eq(entry.class, "MAGE")
+	Eq(entry.kills, 42)
+end)
+
+Test("with names unique across the region, a realm from the guild info does not split the board", function()
+	RegionalNames()
+	Load()
+	SetGuild("Alpha", "Far")
+	Receive("1,42,MAGE", "Bob Smith")
+	SetGuild("Alpha")
+	Receive("1,9,MAGE", "Cy Jones")
+	SetGuild("Beta")
+	Receive("1,7,WARRIOR", "Dee Lane")
+	Eq(Stored(), 3)
+	Eq(BullyTGDDB.guildScoreboards["Alpha"]["Bob Smith"].kills, 42)
+	Eq(BullyTGDDB.guildScoreboards["Alpha"]["Cy Jones"].kills, 9)
+	Eq(BullyTGDDB.guildScoreboards["Beta"]["Dee Lane"].kills, 7)
+end)
+
+Test("with names unique across the region, /tgd hiscore lists the player and guildmates", function()
+	RegionalNames()
+	WithKills(38)
+	SetGuild("Alpha")
+	Slash("hiscore")
+	Receive("2,r", "Bully Bully")
+	Eq(Sent(), {{PREFIX, "2,r", "GUILD"}, {PREFIX, "1,38,PALADIN", "GUILD"}})
+	Receive("1,38,PALADIN", "Bully Bully")
+	Receive("1,42,MAGE", "Bob Smith")
+	Advance(2)
+	Eq(Printed(), {
+		"[TGD] Fetching scoreboard data...",
+		"[TGD] Top 2 entries",
+		"#1: Bob Smith killed 42 gnomes (rank: Upstart Gnome Destroyer)",
+		"#2: Bully Bully killed 38 gnomes (rank: Upstart Gnome Destroyer)"
+	})
+end)
+
 Test("ties sort by name, then by sender", function()
 	Load()
 	SetGuild("Tie", "Home")
