@@ -8,6 +8,7 @@
 ## AddonCompartmentFunc: BullyTGD_OnAddonCompartmentClick
 ## SavedVariables: BullyTGDDB
 ## SavedVariablesPerCharacter: BullyTGDCharDB
+## X-Curse-Project-ID: 1839440
 
 BullyTGD.lua
 Kills.lua
